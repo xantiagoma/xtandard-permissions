@@ -302,3 +302,43 @@ test("a read-only principal browses relationships without write controls", async
   await expect(page.getByRole("button", { name: "Write relationship" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
 });
+
+test("external roles: read-only roles with their source, no Change role", async ({ page }) => {
+  await page.goto("/external/");
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+  const table = page.getByRole("table", { name: "Subjects" });
+  const ada = table.getByRole("row").filter({ hasText: "usr_ada" });
+  await expect(ada).toContainText("Administrator");
+  await expect(ada).toContainText("from auth provider");
+  // usr_chen has a stored editor role: ignored, the provider knows no role for them.
+  const chen = table.getByRole("row").filter({ hasText: "usr_chen" });
+  await expect(chen).toContainText("Member");
+  await expect(chen).toContainText("default — provider role unknown");
+
+  await page.goto("/external/subjects/usr_bruno");
+  const role = page.getByTestId("subject-role");
+  await expect(role).toContainText("Editor");
+  await expect(role).toContainText("from auth provider");
+  await expect(role).toContainText("Managed by the auth provider");
+  await expect(page.getByRole("button", { name: "Change role" })).toHaveCount(0);
+  // Grants stay manageable.
+  await expect(page.getByRole("button", { name: "Grant permission" })).toBeVisible();
+
+  await page.goto("/external/subjects/usr_chen");
+  await expect(page.getByTestId("subject-role")).toContainText("default — provider role unknown");
+  await expect(page.getByRole("button", { name: "Change role" })).toHaveCount(0);
+
+  const res = await page.request.put("/external/api/subjects/usr_chen", {
+    data: { role: "admin" },
+  });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).code).toBe("ROLES_EXTERNAL");
+});
+
+test("stored roles: the source label shows next to the role", async ({ page }) => {
+  await page.goto("/subjects/usr_bruno");
+  await expect(page.getByTestId("subject-role")).toContainText("stored");
+  await page.goto("/subjects/usr_hana");
+  await expect(page.getByTestId("subject-role")).toContainText("default — provider role unknown");
+  await expect(page.getByRole("button", { name: "Change role" })).toBeVisible();
+});
