@@ -42,3 +42,7 @@
 - Release prep: version 0.1.0, kit ^0.1.2, CHANGELOG v0.1.0, `release.yml` skips a version already on
   npm (the hand-published first one), `docs/RELEASES.md` first-publish steps,
   the sibling README rows handed to t1r.
+- v0.1.0: owner published by hand (staged on npm, awaiting approval at the time of writing; registry
+  serves only `0.0.0-stage`), trusted publishing configured, tag pushed. The tag run failed on npm's
+  409 "previously staged"; release.yml now treats that as published (#14); re-run created the GitHub
+  Release. Done pending the owner's approval of the staged version.
