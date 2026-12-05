@@ -454,7 +454,7 @@
     "docs:build": "cd site && bun install && bun run build",
     "docs:preview": "cd site && bun run preview",
     "prepare": "husky || true",
-    "release": "changelogen --release --push",
+    "release": "changelogen --release --push --no-open --no-github",
     "demo": "bun scripts/demo.ts",
     "screenshots": "bun scripts/screenshots.ts",
     "examples:hono": "bun scripts/example.ts hono",
