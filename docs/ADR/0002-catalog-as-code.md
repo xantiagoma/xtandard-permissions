@@ -12,7 +12,7 @@ role values, which is only safe if roles happen to be ordered least → most pri
 
 ## Decision
 
-`definePermissions<TDefinition>()({ roles, guestRole, defaultRole, assignable, rules, managerRoles,
+`definePermissions<TDefinition, TCtx>()({ roles, guestRole, defaultRole, assignable, rules, managerRoles,
 labels, directGrants })` in `src/catalog.ts`. It calls `defineAuthorization` from
 `@xtandard/lib/policy/permix` (which owns role parsing, the assignable list, sync-only rule helpers,
 `createAbility` and `explain`) and adds only what the product needs on top: `managerRoles`,

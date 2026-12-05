@@ -9,6 +9,9 @@
 
 export {
   AsyncRuleError,
+  asyncRule,
+  checkRulesAtPathAsync,
+  isAsyncRule,
   checkRulesAtPath,
   defineAuthorization,
   hasAssignedPermission,
@@ -17,6 +20,8 @@ export {
 } from "@xtandard/lib/policy/permix";
 export type {
   Ability,
+  AsyncRule,
+  DefaultUser,
   AbilityFacts,
   Authorization,
   AuthorizationConfig,

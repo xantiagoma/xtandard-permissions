@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { definePermissions } from "../src/catalog.ts";
 import { createPermissions } from "../src/engine.ts";
+import { asyncRule, AsyncRuleError } from "../src/policy.ts";
 import {
   AsyncRuleError,
   NoSubjectError,
@@ -445,21 +446,26 @@ describe("checks", () => {
     expect(ability.cannot("post.delete")).toBe(true);
   });
 
-  test("a rule returning a Promise denies and throws AsyncRuleError", async () => {
-    const asyncCatalog = definePermissions<{ doc: ["read", "edit"] }>()({
+  test("an unmarked async rule: the async engine awaits it (only true allows), the sync ability throws", async () => {
+    const asyncCatalog = definePermissions<{ doc: ["read", "edit", "delete"] }>()({
       roles: ["guest", "member"],
       guestRole: "guest",
       defaultRole: "member",
       assignable: [],
       rules: {
-        guest: () => ({ doc: { read: false, edit: false } }),
-        // @ts-expect-error — rules must be synchronous
-        member: () => ({ doc: { read: true, edit: async () => true } }),
+        guest: () => ({ doc: { read: false, edit: false, delete: false } }),
+        // @ts-expect-error — rules must be synchronous (or wrapped in asyncRule)
+        member: () => ({ doc: { read: true, edit: async () => true, delete: async () => false } }),
       },
     });
     const { perms } = createTestPermissions({ catalog: asyncCatalog, now: T0 });
-    await expect(perms.check("u1", "doc.edit")).rejects.toThrow(AsyncRuleError);
-    await expect(perms.can("u1", "doc.edit")).rejects.toThrow(AsyncRuleError);
+    // The origin bug: a Promise is truthy. A Promise resolving to false must never allow.
+    expect(await perms.can("u1", "doc.delete")).toBe(false);
+    expect(await perms.check("u1", "doc.delete")).toMatchObject({
+      allowed: false,
+      reason: "denied-by-rule",
+    });
+    expect(await perms.can("u1", "doc.edit")).toBe(true);
     const ability = await perms.ability("u1");
     expect(() => ability.can("doc.edit")).toThrow(AsyncRuleError);
     expect(ability.can("doc.read")).toBe(true);
@@ -487,19 +493,50 @@ describe("checks", () => {
   });
 
   test("ctx reaches the rules", async () => {
-    const ctxCatalog = definePermissions<{ doc: ["edit"] }>()({
+    const ctxCatalog = definePermissions<{ doc: ["edit"] }, { frozen: boolean }>()({
       roles: ["guest", "member"],
       guestRole: "guest",
       defaultRole: "member",
       assignable: [],
       rules: {
         guest: () => ({ doc: { edit: false } }),
-        member: ({ ctx }: { ctx: { frozen: boolean } }) => ({ doc: { edit: !ctx.frozen } }),
+        member: ({ ctx }) => ({ doc: { edit: !ctx.frozen } }),
       },
     });
     const { perms } = createTestPermissions({ catalog: ctxCatalog, now: T0 });
     expect(await perms.can("u1", "doc.edit", undefined, { ctx: { frozen: false } })).toBe(true);
     expect(await perms.can("u1", "doc.edit", undefined, { ctx: { frozen: true } })).toBe(false);
+  });
+
+  test("asyncRule: the engine's async check evaluates it, the sync ability refuses it", async () => {
+    const lookups: string[] = [];
+    const asyncCatalog = definePermissions<{ doc: ["read", "edit"] }>()({
+      roles: ["guest", "member"],
+      guestRole: "guest",
+      defaultRole: "member",
+      assignable: [],
+      rules: {
+        guest: () => ({ doc: { read: false, edit: false } }),
+        member: ({ user }) => ({
+          doc: {
+            read: true,
+            edit: asyncRule(async () => {
+              lookups.push(user!.id);
+              return user!.id === "owner";
+            }),
+          },
+        }),
+      },
+    });
+    const { perms } = createTestPermissions({ catalog: asyncCatalog, now: T0 });
+    expect(await perms.can("owner", "doc.edit")).toBe(true);
+    const denied = await perms.check("other", "doc.edit");
+    expect(denied).toMatchObject({ allowed: false, reason: "denied-by-rule" });
+    expect(lookups).toEqual(["owner", "other"]);
+    const ability = await perms.ability("owner");
+    expect(() => ability.check("doc.edit")).toThrow(AsyncRuleError);
+    expect(ability.check("doc.read").allowed).toBe(true);
+    expect(lookups).toEqual(["owner", "other"]);
   });
 
   test("snapshot: effective role and active assignable permissions", async () => {

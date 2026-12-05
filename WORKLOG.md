@@ -12,3 +12,6 @@
 - Lib clone `../xtandard-permissions-lib` (feat/policy 72c48d5) built for a `file:` link.
 - Workers: `perm-core` (feat/core: scaffold, catalog, engine, storage + grant conformance),
   `perm-auth` (feat/auth: contract + providers first, plugin after core merges).
+- Core merged (PR #1): scaffold, catalog, engine, 10 drivers, grant + kit conformance. Local gate
+  green (373 vitest / 153 live skipped, 64 bun). Lockfile lib path fixed for every checkout
+  (3c5c4a7). Workers now: perm-auth, perm-server, perm-ui.
