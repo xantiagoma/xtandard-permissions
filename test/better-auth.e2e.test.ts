@@ -89,7 +89,10 @@ describe("better-auth plugin, end to end", () => {
     expect(await me.json()).toEqual({
       subject: { id: member.id, role: "member", name: "Member", email: "member@example.com" },
       canManage: false,
-      snapshot: { subject: { id: member.id, role: "member" }, permissions: [] },
+      snapshot: {
+        subject: { id: member.id, role: "member", roleSource: "provider" },
+        permissions: [],
+      },
     });
     const adminMe = (await (await call(s.auth, "/permissions/me", adminUser.cookie)).json()) as {
       subject: { role: string };

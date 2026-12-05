@@ -12,11 +12,13 @@
 import { importPeer } from "@xtandard/kit/storage";
 import {
   identity,
+  mappedLookup,
   normalizeRoles,
   stringField,
   type PermissionsAuthProvider,
   type ProviderRoleOptions,
   type SubjectIdentity,
+  type SubjectLookupFn,
 } from "./contract.ts";
 
 /** Verified JWT claims. */
@@ -53,6 +55,12 @@ interface JwtProviderBase extends ProviderRoleOptions {
    * Return `null` to treat a valid token as no session (e.g. a machine token without `sub`).
    */
   map?(claims: JwtClaims, request: Request): SubjectIdentity | null | undefined;
+  /**
+   * Look a subject up by id without a token (a token only describes its bearer): your user table
+   * or identity provider's admin API. Becomes the provider's `lookupSubject`; `role` is split and
+   * mapped like the claims'. ADR 0014.
+   */
+  lookup?: SubjectLookupFn;
 }
 
 /** Options for {@link jwtProvider}: exactly one of `secret` or `jwks`. */
@@ -173,5 +181,6 @@ export function jwtProvider(options: JwtProviderOptions): PermissionsAuthProvide
     },
   };
   if (options.canManage) provider.canManage = options.canManage;
+  if (options.lookup) provider.lookupSubject = mappedLookup(options.lookup, options.mapRole);
   return provider;
 }

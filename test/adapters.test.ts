@@ -208,7 +208,7 @@ describe("next adapter", () => {
 
     const server = next.permissionsFromHeaders(perms, headerProvider(), new Headers(as("u1")));
     expect(await server.snapshot()).toEqual({
-      subject: { id: "u1", role: "member" },
+      subject: { id: "u1", role: "member", roleSource: "default" },
       permissions: ["billing:refund"],
     });
     expect(await server.can("billing.refund")).toBe(true);

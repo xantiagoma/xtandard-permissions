@@ -64,6 +64,7 @@ describe("catalog", () => {
       defaultRole: "member",
       managerRoles: ["admin"],
       directGrants: false,
+      roleSource: "stored",
       paths: ["billing.refund", "post.delete", "post.publish", "post.read"],
       relations: null,
     });
@@ -216,7 +217,16 @@ describe("subjects and roles", () => {
     });
     expect(detail.grants).toHaveLength(1);
     const list = await body(await panel.fetch(req("GET", "/api/subjects")));
-    expect(list.subjects).toEqual([{ id: "u1", role: "editor", name: "Ada", grantCount: 1 }]);
+    expect(list.subjects).toEqual([
+      {
+        id: "u1",
+        role: "editor",
+        effectiveRole: "editor",
+        roleSource: "stored",
+        name: "Ada",
+        grantCount: 1,
+      },
+    ]);
     expect(
       (await body(await panel.fetch(req("GET", "/api/subjects?search=ADA")))).subjects,
     ).toHaveLength(1);
@@ -254,6 +264,7 @@ describe("subjects and roles", () => {
       role: null,
       grants: [],
       effectiveRole: "member",
+      roleSource: "default",
       permissions: [],
     });
   });

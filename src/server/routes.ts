@@ -45,7 +45,7 @@ import type { AnyPermissionsCatalog, SubjectIdentity } from "../catalog.ts";
 import type { AnyPermissions, SubjectSummary, SubjectView } from "../engine.ts";
 import { UnknownRoleError } from "../errors.ts";
 import { relationSchemaView, type RelationTypeView } from "../relationships.ts";
-import type { CheckResult } from "../schema.ts";
+import type { CheckResult, RoleSource, RoleSourceMode } from "../schema.ts";
 import {
   checkBodySchema,
   grantBodySchema,
@@ -85,9 +85,20 @@ export interface PanelConfig {
   logoUrl?: string;
   basePath: string;
   readonly: boolean;
+  /** Who owns roles (ADR 0014): `"external"` hides role changes (the auth provider owns them). */
+  roleSource: RoleSourceMode;
   authenticated: boolean;
-  /** The caller, with its effective catalog role; `null` when not authenticated. */
-  principal: { id: string; role: string; name?: string; email?: string } | null;
+  /**
+   * The caller, with its effective catalog role and the source that decided it; `null` when not
+   * authenticated.
+   */
+  principal: {
+    id: string;
+    role: string;
+    roleSource?: RoleSource;
+    name?: string;
+    email?: string;
+  } | null;
   /**
    * The ADR 0008 actions the caller may perform. Mutating actions are left out of a readonly
    * panel, so the SPA can hide write UI from this list alone.
@@ -111,6 +122,8 @@ export interface CatalogView {
   defaultRole: string;
   managerRoles: string[];
   directGrants: boolean;
+  /** Who owns roles: `"stored"` (role changes allowed) or `"external"` (the auth provider's). */
+  roleSource: RoleSourceMode;
   /** Every leaf permix path of every role's rules tree, sorted (for the playground). */
   paths: string[];
   /** The relation schema (ReBAC), `null` when the catalog declares none. */
@@ -124,7 +137,10 @@ export interface SubjectList {
 
 /** `GET /api/subjects/:id`: the stored view plus the effective role and active permissions. */
 export interface SubjectDetail extends SubjectView {
-  /** The stored role if any, else the catalog's `defaultRole` (the panel has no provider role). */
+  /**
+   * The role checks use: the stored role (`roleSource: "stored"` mode only), else the auth
+   * provider's (`lookupSubject`), else the catalog's `defaultRole`; `roleSource` says which.
+   */
   effectiveRole: string;
   /** The non-expired, assignable granted permissions. */
   permissions: string[];
@@ -215,8 +231,11 @@ export function catalogPaths(catalog: AnyPermissionsCatalog): string[] {
   return out;
 }
 
-/** The catalog view served at `/api/catalog`. */
-export function catalogView(catalog: AnyPermissionsCatalog): CatalogView {
+/** The catalog view served at `/api/catalog` (`roleSource`: the engine's, default `"stored"`). */
+export function catalogView(
+  catalog: AnyPermissionsCatalog,
+  roleSource: RoleSourceMode = "stored",
+): CatalogView {
   const roles = catalog.roles as readonly string[];
   const assignable = catalog.assignable as readonly string[];
   const labels = catalog.labels as {
@@ -230,6 +249,7 @@ export function catalogView(catalog: AnyPermissionsCatalog): CatalogView {
     defaultRole: catalog.defaultRole,
     managerRoles: [...(catalog.managerRoles as readonly string[])],
     directGrants: catalog.directGrants,
+    roleSource,
     paths: catalogPaths(catalog),
     relations: catalog.relations ? relationSchemaView(catalog.relations) : null,
   };
@@ -250,11 +270,7 @@ export function serializeCheck(result: CheckResult): CheckResult {
 /** The subject detail served at `/api/subjects/:id`. */
 async function subjectDetail(engine: AnyPermissions, id: string): Promise<SubjectDetail> {
   const [view, snapshot] = await Promise.all([engine.getSubject(id), engine.snapshot(id)]);
-  return {
-    ...(view as SubjectView),
-    effectiveRole: snapshot.subject.role,
-    permissions: snapshot.permissions,
-  };
+  return { ...(view as SubjectView), permissions: snapshot.permissions };
 }
 
 /** The resource every action is evaluated on for the bootstrap's `allowed` list. */
@@ -280,6 +296,9 @@ async function panelConfig(c: Call): Promise<PanelConfig> {
     who = {
       id: principal.id,
       role: snapshot.subject.role,
+      ...(snapshot.subject.roleSource !== undefined
+        ? { roleSource: snapshot.subject.roleSource }
+        : {}),
       ...(identity.name !== undefined ? { name: identity.name } : {}),
       ...(identity.email !== undefined ? { email: identity.email } : {}),
     };
@@ -302,6 +321,7 @@ async function panelConfig(c: Call): Promise<PanelConfig> {
     ...(ctx.logoUrl !== undefined ? { logoUrl: ctx.logoUrl } : {}),
     basePath: ctx.basePath,
     readonly: ctx.readonly,
+    roleSource: ctx.engine.roleSource,
     authenticated: principal !== null,
     principal: who,
     allowed,
@@ -374,7 +394,7 @@ const ROUTES: ApiRoute[] = [
     action: "catalog:read",
     resource: () => ({ type: "catalog" }),
     response: { status: 200, schema: "CatalogView", description: "Catalog" },
-    handle: (c) => json(catalogView(c.ctx.engine.catalog)),
+    handle: (c) => json(catalogView(c.ctx.engine.catalog, c.ctx.engine.roleSource)),
   },
 
   // --- Admin: subjects ------------------------------------------------------------------------
@@ -430,7 +450,7 @@ const ROUTES: ApiRoute[] = [
     operationId: "updateSubject",
     summary: "Assign or clear a stored role; set or clear the display name / email",
     description:
-      "`role: null` clears the stored assignment (the auth provider's role, or `defaultRole`, applies again). A field left out is kept. The role change is recorded in the history with the principal as actor.",
+      '`role: null` clears the stored assignment (the auth provider\'s role, or `defaultRole`, applies again). A field left out is kept. The role change is recorded in the history with the principal as actor. With `roleSource: "external"` a `role` is refused (409 `ROLES_EXTERNAL`); name / email updates still work.',
     tag: "subjects",
     action: "roles:write",
     resource: subjectRes,
@@ -581,7 +601,7 @@ const ROUTES: ApiRoute[] = [
     operationId: "check",
     summary: "Check playground: decide a path for a subject, a role, or a guest, with reasons",
     description:
-      "`subject` checks a stored subject (its stored role and grants). `role` alone checks the role with no subject and no grants (`subject: null` in the result). Both: `role` is the provider's role (a stored role still wins). Neither: a guest. A denial is `200` with `allowed: false`.",
+      "`subject` checks a subject (its grants, and its stored role or the provider's from `lookupSubject`). `role` alone checks the role with no subject and no grants (`subject: null` in the result). Both: `role` is the provider's role (a stored role still wins unless `roleSource` is `external`). Neither: a guest. A denial is `200` with `allowed: false`.",
     tag: "check",
     action: "check:run",
     async resource(c) {
@@ -881,6 +901,7 @@ export const ERRORS: ErrorMap = {
   UnknownRoleError: { status: 400, code: "UNKNOWN_ROLE" },
   NotFoundError: { status: 404, code: "NOT_FOUND" },
   ReadonlyError: { status: 423, code: "READONLY" },
+  ExternalRolesError: { status: 409, code: "ROLES_EXTERNAL" },
   AsyncRuleError: { status: 500, code: "ASYNC_RULE" },
   RelationSchemaError: { status: 400, code: "INVALID_RELATION" },
   RelationDepthError: { status: 422, code: "RELATION_DEPTH" },

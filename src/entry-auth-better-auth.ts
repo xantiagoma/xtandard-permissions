@@ -1,7 +1,8 @@
 /**
  * better-auth as the permissions auth provider: `betterAuthProvider(auth, { mapRole?, canManage?,
  * roleSource? })`. The subject is the better-auth user; the role is the admin plugin's `user.role`
- * (comma-separated) or the active organization member role.
+ * (comma-separated) or the active organization member role. `provider.lookupSubject(id)` reads a
+ * user by id (no session) for `createPermissions({ roleSource: "external", lookupSubject })`.
  *
  * Import from `@xtandard/permissions/auth/better-auth`. No runtime import of better-auth.
  *
@@ -12,6 +13,7 @@ export {
   asBetterAuthSession,
   betterAuthProvider,
   type BetterAuthLike,
+  type BetterAuthPermissionsProvider,
   type BetterAuthProviderOptions,
   type BetterAuthSessionLike,
 } from "./auth-provider/better-auth.ts";

@@ -119,6 +119,8 @@ export type {
   RelationshipPage,
   RelationshipQuery,
   RevokeInput,
+  RoleSource,
+  RoleSourceMode,
   SetRoleInput,
   SubjectRecord,
   UpsertSubjectInput,
@@ -136,6 +138,7 @@ export type {
   RevokeResult,
   SetRoleResult,
   SubjectInput,
+  SubjectLookup,
   SubjectSummary,
   SubjectView,
 } from "./engine.ts";
@@ -157,19 +160,28 @@ export type {
 export type { RelationExplanation } from "./policy.ts";
 
 // Auth provider contract (ADR 0006); implementations live in `auth/{better-auth,session,jwt}`
-export { normalizeRoles, splitRoles, subjectOf, toKitAuth } from "./auth-provider/index.ts";
+export {
+  externalRoles,
+  normalizeRoles,
+  splitRoles,
+  identityOf,
+  subjectOf,
+  toKitAuth,
+} from "./auth-provider/index.ts";
 export type {
   KitAuth,
   KitAuthEngine,
   PermissionsAuthProvider,
   ProviderRoleOptions,
   RoleMapper,
+  SubjectLookupFn,
   ToKitAuthOptions,
 } from "./auth-provider/index.ts";
 
 // Errors
 export {
   AsyncRuleError,
+  ExternalRolesError,
   ForbiddenError,
   NoSubjectError,
   NotFoundError,

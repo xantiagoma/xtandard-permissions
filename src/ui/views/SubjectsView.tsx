@@ -14,13 +14,32 @@ import {
 } from "@xtandard/kit/ui";
 import { subjectPath, type ShellContext } from "../App.tsx";
 import { listSubjects } from "../api.ts";
-import { DataTable, Field, RoleChip, TableCard } from "../components/perm-bits.tsx";
+import {
+  DataTable,
+  Field,
+  RoleChip,
+  RoleSourceLabel,
+  TableCard,
+} from "../components/perm-bits.tsx";
 import { keys, useCatalog } from "../lib/queries.ts";
-import type { SubjectSummary } from "../types.ts";
+import type { CatalogIndex } from "../lib/queries.ts";
+import type { RoleSource, SubjectSummary } from "../types.ts";
+
+/** The effective role and its source (the server's; derived from the stored role on an older one). */
+function roleOf(
+  s: SubjectSummary,
+  catalog: CatalogIndex | undefined,
+): { role: string; source: RoleSource } {
+  if (s.effectiveRole) return { role: s.effectiveRole, source: s.roleSource ?? "default" };
+  const eff = catalog?.effectiveRole(s.role) ?? { role: s.role ?? "", stored: !!s.role };
+  return { role: eff.role, source: eff.stored ? "stored" : "default" };
+}
 
 const matches = (s: SubjectSummary, q: string): boolean =>
   !q ||
-  [s.id, s.name, s.email, s.role].some((v) => typeof v === "string" && v.toLowerCase().includes(q));
+  [s.id, s.name, s.email, s.role, s.effectiveRole].some(
+    (v) => typeof v === "string" && v.toLowerCase().includes(q),
+  );
 
 /** Known subjects (a record or a grant): effective role, grant count, and a way to open one. */
 export function SubjectsView({ ctx }: { ctx: ShellContext }) {
@@ -35,7 +54,11 @@ export function SubjectsView({ ctx }: { ctx: ShellContext }) {
     <Page>
       <PageHeader
         title="Subjects"
-        description="Everyone with a stored role or a grant. A subject without a stored role gets the auth provider's role, else the catalog's default role."
+        description={
+          ctx.externalRoles
+            ? "Everyone with a grant or a stored record. Roles come from the auth provider, else the catalog's default role."
+            : "Everyone with a stored role or a grant. A subject without a stored role gets the auth provider's role, else the catalog's default role."
+        }
         actions={
           ctx.canWrite("grants:write") || ctx.canWrite("roles:write") ? (
             <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>
@@ -78,10 +101,7 @@ export function SubjectsView({ ctx }: { ctx: ShellContext }) {
             head={["Subject", "Role", { label: "Grants", className: "text-right" }, ""]}
           >
             {subjects.map((s) => {
-              const eff = catalog?.effectiveRole(s.role) ?? {
-                role: s.role ?? "",
-                stored: !!s.role,
-              };
+              const eff = roleOf(s, catalog);
               return (
                 <tr
                   key={s.id}
@@ -99,10 +119,12 @@ export function SubjectsView({ ctx }: { ctx: ShellContext }) {
                   <td className="px-4 py-3">
                     {eff.role ? (
                       <span className="flex items-center gap-1.5">
-                        <RoleChip role={eff.role} catalog={catalog} muted={!eff.stored} />
-                        {!eff.stored ? (
-                          <span className="text-xs text-muted-foreground">default</span>
-                        ) : null}
+                        <RoleChip
+                          role={eff.role}
+                          catalog={catalog}
+                          muted={eff.source === "default"}
+                        />
+                        <RoleSourceLabel source={eff.source} />
                       </span>
                     ) : null}
                   </td>

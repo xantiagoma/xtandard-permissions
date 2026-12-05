@@ -335,8 +335,15 @@ describe("roles and subjects", () => {
     });
     clock.advance(1000);
     expect(await perms.listSubjects()).toEqual([
-      { id: "u1", role: "editor", name: "Ann", grantCount: 0 },
-      { id: "u2", role: null, grantCount: 2 },
+      {
+        id: "u1",
+        role: "editor",
+        effectiveRole: "editor",
+        roleSource: "stored",
+        name: "Ann",
+        grantCount: 0,
+      },
+      { id: "u2", role: null, effectiveRole: "member", roleSource: "default", grantCount: 2 },
     ]);
     const u2 = await perms.getSubject("u2");
     expect(u2).toMatchObject({ id: "u2", record: null, role: null });
@@ -346,6 +353,8 @@ describe("roles and subjects", () => {
       id: "nobody",
       record: null,
       role: null,
+      effectiveRole: "member",
+      roleSource: "default",
       grants: [],
     });
     await expect(perms.getSubject("")).rejects.toThrow(NoSubjectError);
@@ -551,7 +560,7 @@ describe("checks", () => {
       grantedAt: T0,
     });
     expect(await perms.snapshot({ id: "u1", role: "editor" })).toEqual({
-      subject: { id: "u1", role: "editor" },
+      subject: { id: "u1", role: "editor", roleSource: "provider" },
       permissions: ["billing:refund", "post:moderate"],
     });
   });

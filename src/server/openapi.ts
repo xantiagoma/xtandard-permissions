@@ -45,6 +45,18 @@ const obj = (properties: Schema, required: string[] = [], extra: Schema = {}): S
 });
 
 const REASONS = ["grant", "role-rule", "denied-by-rule", "rule-threw", "unknown-path"];
+const roleSourceMode: Schema = {
+  type: "string",
+  enum: ["stored", "external"],
+  description:
+    "Who owns roles: `stored` (a stored role wins) or `external` (the auth provider; role changes are refused).",
+};
+const roleSource: Schema = {
+  type: "string",
+  enum: ["stored", "provider", "default"],
+  description:
+    "What decided the effective role: a stored assignment, the auth provider's role, or the catalog's `defaultRole`.",
+};
 
 const schemas: Record<string, Schema> = {
   Health: obj({ ok: bool }, ["ok"]),
@@ -54,10 +66,11 @@ const schemas: Record<string, Schema> = {
       logoUrl: str,
       basePath: str,
       readonly: bool,
+      roleSource: roleSourceMode,
       authenticated: bool,
       principal: {
         oneOf: [
-          obj({ id: str, role: str, name: str, email: str }, ["id", "role"]),
+          obj({ id: str, role: str, roleSource, name: str, email: str }, ["id", "role"]),
           { type: "null" },
         ],
       },
@@ -67,7 +80,7 @@ const schemas: Record<string, Schema> = {
         description: "The actions the caller may perform (mutating ones left out when readonly).",
       },
     },
-    ["title", "basePath", "readonly", "authenticated", "principal", "allowed"],
+    ["title", "basePath", "readonly", "roleSource", "authenticated", "principal", "allowed"],
   ),
   LabeledKey: obj({ key: str, label: str, description: str }, ["key", "label"]),
   CatalogView: obj(
@@ -78,6 +91,7 @@ const schemas: Record<string, Schema> = {
       defaultRole: str,
       managerRoles: strings,
       directGrants: bool,
+      roleSource: roleSourceMode,
       paths: { ...strings, description: "Every leaf rule path of every role, sorted." },
       relations: {
         oneOf: [arrayOf("RelationTypeView"), { type: "null" }],
@@ -91,6 +105,7 @@ const schemas: Record<string, Schema> = {
       "defaultRole",
       "managerRoles",
       "directGrants",
+      "roleSource",
       "paths",
       "relations",
     ],
@@ -162,11 +177,18 @@ const schemas: Record<string, Schema> = {
   ),
   ObjectList: obj({ objects: strings }, ["objects"]),
   SubjectRefList: obj({ subjects: strings }, ["subjects"]),
-  SubjectSummary: obj({ id: str, role: nullableStr, name: str, email: str, grantCount: int }, [
-    "id",
-    "role",
-    "grantCount",
-  ]),
+  SubjectSummary: obj(
+    {
+      id: str,
+      role: { ...nullableStr, description: "The stored role assignment, if any." },
+      effectiveRole: str,
+      roleSource,
+      name: str,
+      email: str,
+      grantCount: int,
+    },
+    ["id", "role", "effectiveRole", "roleSource", "grantCount"],
+  ),
   SubjectList: obj({ subjects: arrayOf("SubjectSummary") }, ["subjects"]),
   SubjectRecord: obj({ id: str, role: str, name: str, email: str, updatedAt: time }, [
     "id",
@@ -179,9 +201,10 @@ const schemas: Record<string, Schema> = {
       role: { ...nullableStr, description: "The stored role assignment, if valid." },
       grants: arrayOf("Grant"),
       effectiveRole: str,
+      roleSource,
       permissions: { ...strings, description: "Active assignable permissions." },
     },
-    ["id", "record", "role", "grants", "effectiveRole", "permissions"],
+    ["id", "record", "role", "grants", "effectiveRole", "roleSource", "permissions"],
   ),
   SubjectUpdate: obj({
     role: { ...nullableStr, description: "`null` clears the stored role." },
@@ -268,6 +291,7 @@ const schemas: Record<string, Schema> = {
       path: str,
       subject: nullableStr,
       role: str,
+      roleSource: { ...roleSource, description: "What decided `role` (absent for a guest)." },
       reason: { type: "string", enum: REASONS },
       explanation: ref("CheckExplanation"),
     },
@@ -275,7 +299,7 @@ const schemas: Record<string, Schema> = {
   ),
   PermissionsSnapshot: obj(
     {
-      subject: obj({ id: nullableStr, role: str }, ["id", "role"]),
+      subject: obj({ id: nullableStr, role: str, roleSource }, ["id", "role"]),
       permissions: strings,
     },
     ["subject", "permissions"],
@@ -347,6 +371,12 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): Record<strin
           description: "Already granted (unchanged)",
           content: { "application/json": { schema: ref("GrantResult") } },
         };
+      }
+      if (spec.operationId === "updateSubject") {
+        const responses = out.responses as Record<string, Schema>;
+        responses["409"] = errorResponse(
+          'Roles are managed by the auth provider (`roleSource: "external"`; code `ROLES_EXTERNAL`)',
+        );
       }
       if (spec.operationId === "writeRelationship") {
         const responses = out.responses as Record<string, Schema>;
