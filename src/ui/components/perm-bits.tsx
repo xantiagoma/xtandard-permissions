@@ -168,6 +168,8 @@ const TYPE_TONE: Record<string, string> = {
   grant: "border-success/30 bg-success/10 text-success",
   revoke: "border-destructive/30 bg-destructive/10 text-destructive",
   role: "border-info/30 bg-info/10 text-info",
+  relate: "border-success/30 bg-success/10 text-success",
+  unrelate: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
 /** A history entry's type badge. */
@@ -183,6 +185,15 @@ export function HistoryDetail({
   entry: HistoryEntry;
   catalog?: CatalogIndex;
 }): React.ReactElement {
+  if (entry.type === "relate" || entry.type === "unrelate") {
+    return (
+      <span className="flex flex-col text-[13px]">
+        <Mono className="text-[13px]">
+          {entry.object}#{entry.relation}
+        </Mono>
+      </span>
+    );
+  }
   if (entry.type === "role") {
     const from = entry.previousRole ?? null;
     const to = entry.role ?? null;

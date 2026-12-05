@@ -17,12 +17,17 @@ import {
   cn,
 } from "@xtandard/kit/ui";
 import type { ShellContext } from "../App.tsx";
-import { listSubjects, runCheck } from "../api.ts";
+import { checkRelation, listSubjects, runCheck } from "../api.ts";
 import { Field, RoleChip } from "../components/perm-bits.tsx";
 import { keys, useCatalog, type CatalogIndex } from "../lib/queries.ts";
-import { errorMessage, type CheckBody, type CheckResult } from "../types.ts";
+import {
+  errorMessage,
+  type CheckBody,
+  type CheckResult,
+  type RelationCheckResult,
+} from "../types.ts";
 
-type Mode = "subject" | "role" | "guest";
+type Mode = "subject" | "role" | "guest" | "relation";
 
 /** Parse the data editor: empty → no data; otherwise JSON or an error message. */
 export function parseData(
@@ -72,7 +77,13 @@ export function PlaygroundView({ ctx }: { ctx: ShellContext }) {
   });
 
   const [mode, setMode] = React.useState<Mode>(
-    params.get("role") ? "role" : params.has("guest") ? "guest" : "subject",
+    params.get("role")
+      ? "role"
+      : params.has("guest")
+        ? "guest"
+        : params.has("relation")
+          ? "relation"
+          : "subject",
   );
   const [subject, setSubject] = React.useState(params.get("subject") ?? "");
   const [role, setRole] = React.useState(params.get("role") ?? "");
@@ -85,11 +96,38 @@ export function PlaygroundView({ ctx }: { ctx: ShellContext }) {
   const paths = catalog?.view.paths ?? [];
 
   const mutation = useMutation({ mutationFn: (body: CheckBody) => runCheck(body) });
-  const ready = path.trim() !== "" && parsed.ok && (mode !== "subject" || subject.trim() !== "");
+  const relationTypes = catalog?.relations ?? [];
+  const [relSubject, setRelSubject] = React.useState(params.get("subject") ?? "");
+  const [relRelation, setRelRelation] = React.useState(params.get("relation") ?? "");
+  const [relObject, setRelObject] = React.useState(params.get("object") ?? "");
+  const relObjectType = relObject.includes(":") ? relObject.slice(0, relObject.indexOf(":")) : "";
+  const relRelations = (
+    relationTypes.find((t) => t.type === relObjectType)?.relations ??
+    relationTypes.flatMap((t) => t.relations)
+  )
+    .map((r) => r.name)
+    .filter((name, i, all) => all.indexOf(name) === i);
+  const relMutation = useMutation({
+    mutationFn: (body: { subject: string; relation: string; object: string }) =>
+      checkRelation(body),
+  });
+  const ready =
+    mode === "relation"
+      ? relSubject.trim() !== "" && relRelation !== "" && relObject.trim() !== ""
+      : path.trim() !== "" && parsed.ok && (mode !== "subject" || subject.trim() !== "");
 
   const run = (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!ready || !parsed.ok) return;
+    if (!ready) return;
+    if (mode === "relation") {
+      relMutation.mutate({
+        subject: relSubject.trim(),
+        relation: relRelation,
+        object: relObject.trim(),
+      });
+      return;
+    }
+    if (!parsed.ok) return;
     mutation.mutate({
       path: path.trim(),
       ...(parsed.value !== undefined ? { data: parsed.value } : {}),
@@ -116,10 +154,47 @@ export function PlaygroundView({ ctx }: { ctx: ShellContext }) {
                   { value: "subject", label: "Subject" },
                   { value: "role", label: "Role" },
                   { value: "guest", label: "Guest" },
+                  ...(relationTypes.length > 0
+                    ? [{ value: "relation" as const, label: "Relation (ReBAC)" }]
+                    : []),
                 ]}
               />
             </Field>
-            {mode === "subject" ? (
+            {mode === "relation" ? (
+              <>
+                <Field
+                  label="Subject"
+                  htmlFor="rel-check-subject"
+                  hint="user:ana, or a userset such as group:eng#member."
+                >
+                  <TextInput
+                    id="rel-check-subject"
+                    placeholder="user:ana"
+                    value={relSubject}
+                    onChange={(e) => setRelSubject(e.target.value)}
+                    className="font-mono"
+                  />
+                </Field>
+                <Field label="Object" htmlFor="rel-check-object" hint="type:id, e.g. doc:1.">
+                  <TextInput
+                    id="rel-check-object"
+                    placeholder="doc:1"
+                    value={relObject}
+                    onChange={(e) => setRelObject(e.target.value)}
+                    className="font-mono"
+                  />
+                </Field>
+                <Field label="Relation">
+                  <Dropdown
+                    aria-label="Relation"
+                    value={relRelation}
+                    onValueChange={setRelRelation}
+                    placeholder="Choose a relation"
+                    options={relRelations.map((r) => ({ value: r, label: r }))}
+                  />
+                </Field>
+              </>
+            ) : mode === "subject" ? (
               <Field
                 label="Subject id"
                 htmlFor="check-subject"
@@ -158,55 +233,59 @@ export function PlaygroundView({ ctx }: { ctx: ShellContext }) {
                 grants.
               </p>
             )}
-            <Field label="Path" hint="A permix path, e.g. post.publish.">
-              {paths.length > 0 ? (
-                <CreatableCombobox
-                  aria-label="Path"
-                  value={path}
-                  options={paths}
-                  onSelect={setPath}
-                  onCreate={setPath}
-                  placeholder="Choose a path"
-                  createLabel={(q) => `Check "${q}"`}
-                  className="font-mono"
-                />
-              ) : (
-                <TextInput
-                  aria-label="Path"
-                  placeholder="post.publish"
-                  value={path}
-                  onChange={(e) => setPath(e.target.value)}
-                  className="font-mono"
-                />
-              )}
-            </Field>
-            <Field
-              label="Data (JSON)"
-              htmlFor="check-data"
-              hint={
-                parsed.ok ? (
-                  "The checked resource, for rules that read it. Leave empty for none."
-                ) : (
-                  <span className="text-destructive">Invalid JSON: {parsed.error}</span>
-                )
-              }
-            >
-              <TextArea
-                id="check-data"
-                rows={7}
-                spellCheck={false}
-                placeholder={'{ "authorId": "user_123" }'}
-                value={data}
-                onChange={(e) => setData(e.target.value)}
-                aria-invalid={!parsed.ok}
-                className="font-mono text-xs"
-              />
-            </Field>
+            {mode === "relation" ? null : (
+              <>
+                <Field label="Path" hint="A permix path, e.g. post.publish.">
+                  {paths.length > 0 ? (
+                    <CreatableCombobox
+                      aria-label="Path"
+                      value={path}
+                      options={paths}
+                      onSelect={setPath}
+                      onCreate={setPath}
+                      placeholder="Choose a path"
+                      createLabel={(q) => `Check "${q}"`}
+                      className="font-mono"
+                    />
+                  ) : (
+                    <TextInput
+                      aria-label="Path"
+                      placeholder="post.publish"
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                      className="font-mono"
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Data (JSON)"
+                  htmlFor="check-data"
+                  hint={
+                    parsed.ok ? (
+                      "The checked resource, for rules that read it. Leave empty for none."
+                    ) : (
+                      <span className="text-destructive">Invalid JSON: {parsed.error}</span>
+                    )
+                  }
+                >
+                  <TextArea
+                    id="check-data"
+                    rows={7}
+                    spellCheck={false}
+                    placeholder={'{ "authorId": "user_123" }'}
+                    value={data}
+                    onChange={(e) => setData(e.target.value)}
+                    aria-invalid={!parsed.ok}
+                    className="font-mono text-xs"
+                  />
+                </Field>
+              </>
+            )}
             <div>
               <Button
                 type="submit"
                 icon={<Play className="size-4" />}
-                loading={mutation.isPending}
+                loading={mutation.isPending || relMutation.isPending}
                 disabled={!ready}
               >
                 Run check
@@ -215,7 +294,19 @@ export function PlaygroundView({ ctx }: { ctx: ShellContext }) {
           </form>
         </SectionCard>
         <SectionCard title="Result">
-          {mutation.isError ? (
+          {mode === "relation" ? (
+            relMutation.isError ? (
+              <p className="text-[13px] text-destructive" role="alert">
+                {errorMessage(relMutation.error)}
+              </p>
+            ) : relMutation.data ? (
+              <RelationOutcome result={relMutation.data} query={relMutation.variables!} />
+            ) : (
+              <p className="text-[13px] text-muted-foreground">
+                Run a check to see the decision and the path of relations.
+              </p>
+            )
+          ) : mutation.isError ? (
             <p className="text-[13px] text-destructive" role="alert">
               {errorMessage(mutation.error)}
             </p>
@@ -292,6 +383,60 @@ function CheckOutcome({ result, catalog }: { result: CheckResult; catalog?: Cata
           </>
         ) : null}
       </dl>
+    </div>
+  );
+}
+
+/** A relationship decision with the chain of relations from the object to the subject. */
+function RelationOutcome({
+  result,
+  query,
+}: {
+  result: RelationCheckResult;
+  query: { subject: string; relation: string; object: string };
+}) {
+  return (
+    <div className="grid gap-4" data-testid="relation-result" data-allowed={String(result.allowed)}>
+      <div
+        className={cn(
+          "flex items-center gap-3 rounded-lg border px-4 py-3",
+          result.allowed
+            ? "border-success/30 bg-success/10 text-success"
+            : "border-destructive/30 bg-destructive/10 text-destructive",
+        )}
+      >
+        {result.allowed ? <CircleCheck className="size-6" /> : <CircleX className="size-6" />}
+        <div className="flex flex-col">
+          <span className="text-lg font-semibold">{result.allowed ? "Allowed" : "Denied"}</span>
+          <Mono className="text-xs opacity-80">
+            {query.subject} → {query.object}#{query.relation}
+          </Mono>
+        </div>
+      </div>
+      {result.allowed ? (
+        <div className="grid gap-2">
+          <span className="text-[13px] text-muted-foreground">
+            Path (object → subject), each hop grants the one above it:
+          </span>
+          <ol className="grid gap-1.5" data-testid="relation-path">
+            {result.path.map((hop, i) => (
+              <li key={`${i}-${hop}`} className="flex items-center gap-2">
+                <span className="w-5 text-right text-xs tabular-nums text-muted-foreground">
+                  {i + 1}
+                </span>
+                <Mono className="rounded-md border border-border bg-secondary/50 px-1.5 py-0.5 text-xs">
+                  {hop}
+                </Mono>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : (
+        <p className="text-[13px] text-foreground">
+          No chain of relations connects the subject to this relation on the object (or an exclusion
+          removed it).
+        </p>
+      )}
     </div>
   );
 }

@@ -7,7 +7,15 @@
  * @module
  */
 
-import { definePermissions } from "../src/catalog.ts";
+import {
+  computed,
+  definePermissions,
+  defineRelations,
+  direct,
+  exclusion,
+  from,
+  union,
+} from "../src/catalog.ts";
 
 export interface Post {
   id: string;
@@ -33,7 +41,32 @@ export type DemoDefinition = {
   reports: ["export"];
 };
 
+/** Drive-style relations (ReBAC): teams, nested folders, documents, a public link, a block list. */
+export const demoRelations = defineRelations({
+  user: {},
+  team: { member: direct("user", "team#member") },
+  folder: {
+    owner: direct("user"),
+    parent: direct("folder"),
+    editor: union(direct("user", "team#member"), computed("owner"), from("parent", "editor")),
+    viewer: union(direct("user", "team#member"), computed("editor"), from("parent", "viewer")),
+  },
+  doc: {
+    parent: direct("folder"),
+    owner: direct("user"),
+    editor: union(direct("user", "team#member"), computed("owner"), from("parent", "editor")),
+    viewer: union(
+      direct("user", "user:*", "team#member"),
+      computed("editor"),
+      from("parent", "viewer"),
+    ),
+    blocked: direct("user"),
+    reader: exclusion(computed("viewer"), computed("blocked")),
+  },
+});
+
 export const demoCatalog = definePermissions<DemoDefinition>()({
+  relations: demoRelations,
   roles: ["guest", "member", "editor", "admin"],
   guestRole: "guest",
   defaultRole: "member",

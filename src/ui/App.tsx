@@ -13,12 +13,15 @@ import {
   type ShellAppProps,
 } from "@xtandard/kit/ui";
 import type { PanelAction, PanelConfig } from "./types.ts";
-import { getConfig } from "./api.ts";
+import { useQuery } from "@tanstack/react-query";
+import { getCatalog, getConfig } from "./api.ts";
+import { keys } from "./lib/queries.ts";
 import { SubjectsView } from "./views/SubjectsView.tsx";
 import { SubjectDetailView } from "./views/SubjectDetailView.tsx";
 import { CatalogView } from "./views/CatalogView.tsx";
 import { PlaygroundView } from "./views/PlaygroundView.tsx";
 import { HistoryView } from "./views/HistoryView.tsx";
+import { RelationshipsView } from "./views/RelationshipsView.tsx";
 import symbol from "./brand/symbol.svg?raw";
 import symbolLight from "./brand/symbol-light.svg?raw";
 
@@ -44,6 +47,12 @@ const NAV_TABS: NavTab[] = [
     match: (l) => l.startsWith("/catalog"),
     requires: "catalog:read",
   },
+  {
+    path: "/relationships",
+    label: "Relationships",
+    match: (l) => l.startsWith("/relationships"),
+    requires: "relationships:read",
+  },
   { path: "/check", label: "Check", match: (l) => l.startsWith("/check"), requires: "check:run" },
   {
     path: "/history",
@@ -62,7 +71,7 @@ export interface ShellContext {
   /** The principal may run `action` (always `true` when `/config` lists no actions). */
   can: (action: PanelAction) => boolean;
   /** `can(action)` and the panel is not read-only: show the write UI. */
-  canWrite: (action: "grants:write" | "roles:write") => boolean;
+  canWrite: (action: "grants:write" | "roles:write" | "relationships:write") => boolean;
 }
 
 /** The path of a subject's detail view. */
@@ -96,10 +105,21 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
   const config = shell.config as PanelConfig;
   const { readonly } = shell;
   const can = (action: PanelAction) => !config.allowed || config.allowed.includes(action);
-  const canWrite = (action: "grants:write" | "roles:write") => !readonly && can(action);
+  const canWrite = (action: "grants:write" | "roles:write" | "relationships:write") =>
+    !readonly && can(action);
   const go = useShellNav();
+  // The Relationships tab only for catalogs that declare relations (ReBAC).
+  const catalog = useQuery({
+    queryKey: keys.catalog,
+    queryFn: getCatalog,
+    staleTime: 5 * 60_000,
+    enabled: shell.ready && config.authenticated !== false && can("catalog:read"),
+  }).data;
+  const hasRelations = (catalog?.relations?.length ?? 0) > 0;
 
-  const tabs = NAV_TABS.filter((t) => can(t.requires)).map(({ path, label, match }) => ({
+  const tabs = NAV_TABS.filter(
+    (t) => can(t.requires) && (t.path !== "/relationships" || hasRelations),
+  ).map(({ path, label, match }) => ({
     path,
     label,
     match,
@@ -141,6 +161,9 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
           </Route>
           <Route path="/catalog">
             <CatalogView />
+          </Route>
+          <Route path="/relationships">
+            <RelationshipsView ctx={ctx} />
           </Route>
           <Route path="/check">
             <PlaygroundView ctx={ctx} />

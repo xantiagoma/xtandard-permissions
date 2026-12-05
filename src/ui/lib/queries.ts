@@ -8,7 +8,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@xtandard/kit/ui";
 import { getCatalog } from "../api.ts";
-import { errorMessage, type CatalogView, type LabeledKey } from "../types.ts";
+import {
+  errorMessage,
+  type CatalogView,
+  type LabeledKey,
+  type RelationTypeView,
+} from "../types.ts";
 
 /** Cache keys (invalidate by prefix after mutations). */
 export const keys = {
@@ -17,6 +22,7 @@ export const keys = {
   subjects: ["subjects"] as const,
   subject: (id: string) => ["subject", id] as const,
   history: ["history"] as const,
+  relationships: ["relationships"] as const,
 };
 
 /** The catalog, indexed for lookups. */
@@ -28,6 +34,8 @@ export interface CatalogIndex {
   permission: (key: string) => LabeledKey;
   /** The role a subject without a stored role resolves to in the panel. */
   effectiveRole: (stored: string | null | undefined) => { role: string; stored: boolean };
+  /** The relation schema (ReBAC), `[]` when the catalog declares none. */
+  relations: RelationTypeView[];
 }
 
 /** Build a {@link CatalogIndex} from the catalog view. */
@@ -42,6 +50,7 @@ export function indexCatalog(view: CatalogView): CatalogIndex {
       stored && roles.has(stored)
         ? { role: stored, stored: true }
         : { role: view.defaultRole, stored: false },
+    relations: view.relations ?? [],
   };
 }
 
@@ -76,6 +85,7 @@ export function useWrite<V, R = unknown>(fn: (vars: V) => Promise<R>, options: W
         qc.invalidateQueries({ queryKey: ["subject"] }),
         qc.invalidateQueries({ queryKey: keys.subjects }),
         qc.invalidateQueries({ queryKey: keys.history }),
+        qc.invalidateQueries({ queryKey: keys.relationships }),
       ]);
       toast.add(
         "success",
