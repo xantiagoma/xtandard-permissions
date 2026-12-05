@@ -780,3 +780,69 @@ export function createRelationships<S extends RelationSchema>(
     repairRelationships,
   };
 }
+
+// ─── Schema view (panel pickers, `/api/catalog`) ────────────────────────────────────────────
+
+/** One relation of a type, as the panel shows it. */
+export interface RelationView {
+  name: string;
+  /**
+   * What may be stored on it (`"user"`, `"group#member"`, `"user:*"`); empty for a relation that
+   * is only computed (it can't be written).
+   */
+  subjects: string[];
+  /** A one-line rendering of the rule: `[user, group#member] or editor or viewer from parent`. */
+  rule: string;
+}
+
+/** One object type and its relations. */
+export interface RelationTypeView {
+  type: string;
+  relations: RelationView[];
+}
+
+/** Render a relation expression on one line. */
+export function describeRelation(expr: RelationExpr): string {
+  const wrap = (child: RelationExpr) =>
+    child.kind === "union" || child.kind === "intersection" || child.kind === "exclusion"
+      ? `(${describeRelation(child)})`
+      : describeRelation(child);
+  switch (expr.kind) {
+    case "direct":
+      return `[${expr.types.join(", ")}]`;
+    case "computed":
+      return expr.relation;
+    case "from":
+      return `${expr.relation} from ${expr.tupleset}`;
+    case "union":
+      return expr.children.map(wrap).join(" or ");
+    case "intersection":
+      return expr.children.map(wrap).join(" and ");
+    case "exclusion":
+      return `${wrap(expr.base)} but not ${wrap(expr.subtract)}`;
+  }
+}
+
+const directSubjects = (expr: RelationExpr, out: string[] = []): string[] => {
+  if (expr.kind === "direct") {
+    for (const type of expr.types) if (!out.includes(type)) out.push(type);
+  } else if (expr.kind === "union" || expr.kind === "intersection") {
+    for (const child of expr.children) directSubjects(child, out);
+  } else if (expr.kind === "exclusion") {
+    directSubjects(expr.base, out);
+    directSubjects(expr.subtract, out);
+  }
+  return out;
+};
+
+/** The relation schema as plain data (types, relations, writable subject types, rules). */
+export function relationSchemaView(schema: RelationSchema): RelationTypeView[] {
+  return Object.entries(schema).map(([type, relations]) => ({
+    type,
+    relations: Object.entries(relations).map(([name, expr]) => ({
+      name,
+      subjects: directSubjects(expr),
+      rule: describeRelation(expr),
+    })),
+  }));
+}

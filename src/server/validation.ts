@@ -7,7 +7,12 @@
  */
 
 import * as v from "valibot";
-import { grantInputSchema, revokeInputSchema } from "../schema.ts";
+import {
+  grantInputSchema,
+  relationCheckSchema,
+  relationshipInputSchema,
+  revokeInputSchema,
+} from "../schema.ts";
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1, "must not be empty"));
 const reason = v.pipe(v.string(), v.maxLength(1000, "must be at most 1000 characters"));
@@ -46,6 +51,18 @@ export const checkBodySchema = v.object({
 export const meCheckBodySchema = v.object({
   path: nonEmpty,
   data: v.optional(v.unknown()),
+});
+
+/** `POST /api/relationships` and `DELETE /api/relationships`: `{ object, relation, subject, reason? }`. */
+export const relationshipBodySchema = v.omit(relationshipInputSchema, ["actor"]);
+
+/** `POST /api/relationships/check`: `{ subject, relation, object }`. */
+export const relationCheckBodySchema = relationCheckSchema;
+
+/** `POST /api/me/relation`: the caller's own relationship check. */
+export const meRelationBodySchema = v.object({
+  relation: nonEmpty,
+  object: v.pipe(v.string(), v.regex(/^[^:#]+:[^#]+$/, 'must be "type:id"')),
 });
 
 export type GrantBody = v.InferOutput<typeof grantBodySchema>;

@@ -26,8 +26,10 @@ describe("public routes", () => {
       "grants:read",
       "history:read",
       "check:run",
+      "relationships:read",
       "grants:write",
       "roles:write",
+      "relationships:write",
     ]);
     expect((await panel.fetch(req("GET", "/api/nope"))).status).toBe(404);
     const wrong = await panel.fetch(req("PATCH", "/api/grants"));
@@ -63,6 +65,7 @@ describe("catalog", () => {
       managerRoles: ["admin"],
       directGrants: false,
       paths: ["billing.refund", "post.delete", "post.publish", "post.read"],
+      relations: null,
     });
   });
 

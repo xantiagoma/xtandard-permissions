@@ -23,10 +23,12 @@ const ACTIONS = defineActions({
     "grants:read",
     "history:read",
     "check:run",
+    "relationships:read",
     "grants:write",
     "roles:write",
+    "relationships:write",
   ],
-  mutating: ["grants:write", "roles:write"],
+  mutating: ["grants:write", "roles:write", "relationships:write"],
 });
 
 /** The full set of authorizable actions. */
@@ -41,7 +43,8 @@ export type PermissionsResource =
   | { type: "subject"; subject?: string }
   | { type: "grant"; subject?: string; permission?: string }
   | { type: "history"; subject?: string }
-  | { type: "check"; subject?: string | null; role?: string; path?: string };
+  | { type: "check"; subject?: string | null; role?: string; path?: string }
+  | { type: "relationship"; object?: string; relation?: string; subject?: string };
 
 /** Input passed to {@link AuthorizationProvider.authorize}. */
 export type AuthorizeInput = KitAuthorizeInput<PermissionsAction, PermissionsResource>;

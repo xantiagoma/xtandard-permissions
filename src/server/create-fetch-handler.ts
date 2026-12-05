@@ -22,7 +22,7 @@ import {
 } from "@xtandard/kit/server";
 import { toKitAuth, type ToKitAuthOptions } from "../auth-provider/kit.ts";
 import type { PermissionsAuthProvider } from "../auth-provider/contract.ts";
-import type { AuthProvider } from "../auth/contract.ts";
+import type { AuthProvider, Principal } from "../auth/contract.ts";
 import type { AuthorizationProvider } from "../authorization/contract.ts";
 import type { SubjectIdentity } from "../catalog.ts";
 import {
@@ -74,6 +74,8 @@ export interface PermissionsPanelOptions<
   cors?: PermissionsCorsOptions;
   /** The rules' `ctx` for the caller's runtime checks (`POST /api/me/check`). */
   checkContext?: (request: Request, subject: SubjectIdentity) => unknown;
+  /** The caller's ReBAC subject for `POST /api/me/relation`. Default `user:{principal id}`. */
+  relationSubject?: (principal: Principal) => string;
 }
 
 /** Return shape of {@link createFetchHandler}. */
@@ -109,6 +111,7 @@ const PANEL_KEYS = new Set([
   "uiDir",
   "cors",
   "checkContext",
+  "relationSubject",
 ]);
 
 function buildEngine<D extends Definition, R extends string, P extends string, X>(
@@ -170,6 +173,7 @@ export function createFetchHandler<
     openapi,
     ...(options.logoUrl !== undefined ? { logoUrl: options.logoUrl } : {}),
     ...(options.checkContext ? { checkContext: options.checkContext } : {}),
+    ...(options.relationSubject ? { relationSubject: options.relationSubject } : {}),
   };
   const router = createApiRouter(apiCtx);
 

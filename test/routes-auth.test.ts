@@ -25,19 +25,25 @@ const users = [
 const grantBody = { subject: "u1", permission: "post:moderate" };
 
 describe("actions and role presets", () => {
-  test("ADR 0008 actions; grants:write and roles:write mutate", () => {
+  test("ADR 0008 / 0013 actions; grants:write, roles:write and relationships:write mutate", () => {
     expect(ALL_ACTIONS).toEqual([
       "catalog:read",
       "subjects:read",
       "grants:read",
       "history:read",
       "check:run",
+      "relationships:read",
       "grants:write",
       "roles:write",
+      "relationships:write",
     ]);
-    expect(ALL_ACTIONS.filter(isMutatingAction)).toEqual(["grants:write", "roles:write"]);
-    expect(READ_ACTIONS).toEqual(ALL_ACTIONS.slice(0, 5));
-    expect(MANAGER_ACTIONS).toEqual([...READ_ACTIONS, "grants:write"]);
+    expect(ALL_ACTIONS.filter(isMutatingAction)).toEqual([
+      "grants:write",
+      "roles:write",
+      "relationships:write",
+    ]);
+    expect(READ_ACTIONS).toEqual(ALL_ACTIONS.slice(0, 6));
+    expect(MANAGER_ACTIONS).toEqual([...READ_ACTIONS, "grants:write", "relationships:write"]);
     expect(DEFAULT_ROLE_POLICY.admin).toBe("*");
   });
 
