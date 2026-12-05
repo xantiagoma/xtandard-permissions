@@ -278,7 +278,7 @@
   },
   "dependencies": {
     "@xtandard/kit": "^0.1.1",
-    "@xtandard/lib": "file:/Users/santi/Projects/xtandard-permissions-lib",
+    "@xtandard/lib": "^0.8.0",
     "valibot": "^1.0.0"
   },
   "devDependencies": {
