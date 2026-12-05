@@ -1,0 +1,136 @@
+---
+title: "@xtandard/permissions"
+description: "@xtandard/permissions is an embeddable permissions service for TypeScript: a typed catalog of roles and assignable permissions in code, per-user grants in any storage, synchronous checks with reasons, auth-library integrations and an admin panel."
+template: splash
+pagefind: false
+hero:
+  title: Roles and grants, inside your app
+  tagline: Declare roles, the permissions an admin can grant and the rules each role runs once, in code. Keep per-user grants in your own database, check synchronously with reasons, and plug in the auth library you already use.
+  image:
+    dark: ../../../../docs/assets/lockup-stacked-dark.svg
+    light: ../../../../docs/assets/lockup-stacked-light.svg
+    alt: The xtandard-permissions logo
+  actions:
+    - text: Getting started
+      link: "@BASE@/getting-started/"
+      icon: right-arrow
+    - text: API reference
+      link: "@BASE@/api/"
+      variant: minimal
+    - text: View on GitHub
+      link: "@REPO@"
+      icon: external
+      variant: minimal
+---
+
+{/* The home page: written for the site; its content follows the root README.
+scripts/sync.ts replaces the BASE, REPO and NPM tokens. */}
+
+import { Card, CardGrid, LinkCard, Tabs, TabItem } from "@astrojs/starlight/components";
+
+```sh
+bun add @xtandard/permissions permix
+```
+
+A typed catalog in code, per-user grants in **your** storage, and checks that are pure code over
+loaded facts: one cached read, then a synchronous rule — and every decision says why.
+
+## A quick taste
+
+<Tabs syncKey="home-taste">
+<TabItem label="Catalog">
+
+```ts
+import { definePermissions } from "@xtandard/permissions/catalog";
+
+export const permissions = definePermissions<{
+  post: ["read", { name: "publish"; type: Post; required: true }];
+}>()({
+  roles: ["guest", "member", "editor", "admin"], // least → most privileged
+  guestRole: "guest",
+  defaultRole: "member",
+  assignable: ["post:moderate"],
+  rules: {
+    guest: () => ({ post: { read: true, publish: () => false } }),
+    member: ({ user, permissions }, { or, fieldEquals, hasPermission }) => ({
+      post: {
+        read: true,
+        publish: or<Post>(fieldEquals(user!.id, { field: "authorId" }), () =>
+          hasPermission(permissions, "post:moderate"),
+        ),
+      },
+    }),
+    editor: () => ({ post: { read: true, publish: () => true } }),
+    admin: () => ({ post: { read: true, publish: () => true } }),
+  },
+});
+```
+
+The same file runs on the server, in the browser and in the admin panel.
+[Catalog guide →](@BASE@/concepts/catalog/)
+
+</TabItem>
+<TabItem label="Grant & check">
+
+```ts
+import { createPermissions } from "@xtandard/permissions";
+
+const perms = createPermissions({ catalog: permissions, storage });
+
+await perms.grant({ subject: "user_1", permission: "post:moderate", actor: "admin_1", reason: "On call" });
+
+const decision = await perms.check({ id: "user_1", role: "member" }, "post.publish", post);
+// { allowed: true, role: "member", reason: "role-rule",
+//   explanation: { decidedBy: "predicate", permissions: ["post:moderate"], … } }
+```
+
+Idempotent grants with reasons and expiry, unique on every driver.
+[Checks guide →](@BASE@/concepts/checks/)
+
+</TabItem>
+<TabItem label="better-auth">
+
+```ts
+import { betterAuth } from "better-auth";
+import { permissions } from "@xtandard/permissions/better-auth";
+
+export const auth = betterAuth({
+  plugins: [permissions({ engine: perms, mapRole: { user: "member" } })],
+});
+// authClient.permissions.{me,check,list,grant,revoke,history}
+```
+
+[Auth guide →](@BASE@/integrations/auth/)
+
+</TabItem>
+</Tabs>
+
+## What you get
+
+<CardGrid>
+  <Card title="Typed catalog" icon="seti:typescript">
+    Roles ordered by privilege, a closed list of assignable permissions, synchronous permix rules —
+    paths, data and `ctx` inferred end to end.
+  </Card>
+  <Card title="Grants in your storage" icon="document">
+    Ten drivers — Postgres, Redis, Drizzle, MongoDB, SQLite, libSQL, unstorage, Cloudflare KV, files,
+    memory. One key per grant: unique and idempotent everywhere.
+  </Card>
+  <Card title="Decisions with reasons" icon="approve-check">
+    Every check returns the role, the grants the rule saw and what decided — for logs, audits and the
+    admin's check playground.
+  </Card>
+  <Card title="Your auth library" icon="puzzle">
+    better-auth (server and client plugins), Auth.js, Clerk, Lucia-style sessions, JWTs — or a
+    ten-line provider of your own.
+  </Card>
+</CardGrid>
+
+## Next
+
+<CardGrid>
+  <LinkCard title="Getting started" href="@BASE@/getting-started/" description="Catalog, engine, grants and checks in ten minutes." />
+  <LinkCard title="Storage" href="@BASE@/storage/" description="Drivers, the key layout and the guarantees." />
+  <LinkCard title="Ecosystem" href="@BASE@/integrations/ecosystem/" description="Entitlements vs permissions, audit and webhooks bridges." />
+  <LinkCard title="API reference" href="@BASE@/api/" description="Every export, one page per subpath." />
+</CardGrid>
