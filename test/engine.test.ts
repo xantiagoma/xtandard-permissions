@@ -79,10 +79,11 @@ describe("grant / revoke", () => {
     await expect(
       perms.grant({ subject: "u1", permission: "post:moderate", expiresAt: "not a date" }),
     ).rejects.toThrow(ValidationError);
-    // @ts-expect-error — reason must be a string
-    await expect(
-      perms.grant({ subject: "u1", permission: "post:moderate", reason: 3 }),
-    ).rejects.toThrow(ValidationError);
+    const badReason = { subject: "u1", permission: "post:moderate", reason: 3 } as unknown as {
+      subject: string;
+      permission: "post:moderate";
+    };
+    await expect(perms.grant(badReason)).rejects.toThrow(ValidationError);
     expect(await perms.list()).toEqual([]);
   });
 
