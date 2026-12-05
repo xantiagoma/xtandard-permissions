@@ -1,0 +1,36 @@
+import { defineConfig } from "vite-plus";
+import { defineXtandardConfig } from "@xtandard/kit/build";
+
+// The family skeleton (test projects, retry, v8 coverage, lint/fmt ignores, the staged
+// formatter, ESM + CJS pack with bun:* never bundled) is the kit's; permissions passes its
+// entries, its type tests and its Bun-only drivers.
+export default defineConfig(
+  defineXtandardConfig({
+    entries: [
+      "src/index.ts",
+      "src/catalog.ts",
+      "src/testing.ts",
+      "src/entry-hooks-log.ts",
+      "src/entry-storage-memory.ts",
+      "src/entry-storage-file.ts",
+      "src/entry-storage-redis.ts",
+      "src/entry-storage-postgres.ts",
+      "src/entry-storage-drizzle.ts",
+      "src/entry-storage-mongodb.ts",
+      "src/entry-storage-sqlite.ts",
+      "src/entry-storage-libsql.ts",
+      "src/entry-storage-unstorage.ts",
+      "src/entry-storage-cloudflare-kv.ts",
+      "src/entry-drizzle-pg.ts",
+      "src/entry-drizzle-mysql.ts",
+      "src/entry-drizzle-sqlite.ts",
+    ],
+    // No Elysia 2 adapter yet (phase 2a adds it with the `elysia-v2` devDependency).
+    elysia2: false,
+    typecheck: true,
+    coverage: {
+      // bun:sqlite only exists under Bun — covered by `bun run test:bun`, not vitest.
+      exclude: ["src/storage/sqlite.ts"],
+    },
+  }),
+);

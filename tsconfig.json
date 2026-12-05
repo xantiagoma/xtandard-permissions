@@ -1,0 +1,6 @@
+{
+  // The family compiler setup (and Vite asset module types) from the kit.
+  "extends": "@xtandard/kit/tsconfig/base.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"],
+  "exclude": ["dist", "node_modules", "test/**/*.bun.test.ts"]
+}
