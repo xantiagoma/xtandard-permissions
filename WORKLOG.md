@@ -33,3 +33,12 @@
   `loadRelations` / `repairRelationships`, HTTP + OpenAPI + `relationships:*` actions, guards, CLI
   `rel`, better-auth `/permissions/relation`, panel Relationships view + ReBAC playground, React
   `useRelation`, bridge events, docs/REBAC.md, examples/rebac. ADR 0013 revised with the details.
+- Merged: docs + site (#10, live at https://me.xantiagoma.com/xtandard-permissions/), examples
+  (#11; it caught an engine `close()` double-unwatch bug, fixed here), ReBAC (#12, ADR 0013 with
+  its Revision; lib ^0.9.0).
+- Kit follow-up (approved by t1r): xtandard-kit #32 (idempotent watch unsubscribe on every driver +
+  a conformance case) and #33, released as `@xtandard/kit` 0.1.2 (provenance). Entitlements' image
+  needs `refresh-kit` (its engine `close()` unwatches twice).
+- Release prep: version 0.1.0, kit ^0.1.2, CHANGELOG v0.1.0, `release.yml` skips a version already on
+  npm (the hand-published first one), `docs/RELEASES.md` first-publish steps,
+  the sibling README rows handed to t1r.

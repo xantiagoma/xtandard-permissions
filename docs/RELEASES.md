@@ -10,12 +10,15 @@ npm only lets you configure a trusted publisher on a package that exists, so `v0
 hand from a maintainer's machine, and every later version goes through `release.yml`:
 
 ```sh
-git checkout v0.1.0 && bun install --frozen-lockfile
-bun run build && bunx publint && npm pack --dry-run      # what will ship
-npm publish --access public --provenance=false           # 2FA prompt; provenance needs CI
+git checkout main && git pull                               # the "chore(release): v0.1.0" commit
+bun install --frozen-lockfile
+bun run build && bunx publint && npm pack --dry-run       # what will ship
+npm publish --access public --provenance=false            # 2FA prompt; provenance needs CI
 # then, once, allow this repo's workflow to publish:
-npx npm@latest trust github @xtandard/permissions --repo xantiagoma/xtandard-permissions --file release.yml --allow-publish
-gh release create v0.1.0 --title v0.1.0 --notes-file <(awk '/^## v0.1.0/{on=1;next} on&&/^## /{exit} on' CHANGELOG.md)
+npx npm@latest trust github @xtandard/permissions --repo xantiagoma/xtandard-permissions --file release.yml
+# tag it: release.yml runs the gate, sees 0.1.0 already on npm, skips the publish and creates the
+# GitHub Release from CHANGELOG.md
+git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0
 ```
 
 ## The flow
