@@ -796,10 +796,12 @@ export function createPermissions<D extends Definition, R extends string, P exte
     },
     invalidate,
     async close() {
-      unwatch?.();
+      // Unsubscribe exactly once: a driver's unwatch may throw when called twice (node-redis
+      // rejects disconnecting a closed client). Wait for a pending subscription first.
       await watching;
-      unwatch?.();
+      const off = unwatch;
       unwatch = null;
+      off?.();
     },
   };
   return engine;

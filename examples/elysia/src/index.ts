@@ -1,0 +1,20 @@
+/**
+ * Elysia × @xtandard/permissions — serve the app (see app.ts).
+ *
+ *   bun run start        # honors PORT; defaults to 3000
+ *
+ * - GET  /                         → demo page: pick a user, call the guarded routes
+ * - POST /api/posts/:id/publish    → `post.publish` (your own posts; any with post:moderate)
+ * - POST /api/refunds              → `billing.refund` (granted per user in the panel)
+ * - GET  /permissions              → admin UI (sign in as usr_ada) · /permissions/api/* JSON API
+ *
+ * State lives in ./.permissions (file storage) so grants survive restarts.
+ */
+import { createFileStorage } from "@xtandard/permissions/storage/file";
+import { createApp } from "./app.ts";
+
+const { app } = await createApp({ storage: createFileStorage({ dir: "./.permissions" }) });
+
+app.listen(Number(process.env.PORT) || 3000, ({ port }) => {
+  console.log(`Elysia listening on http://localhost:${port} (app at /, panel at /permissions)`);
+});

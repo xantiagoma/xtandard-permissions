@@ -594,6 +594,26 @@ describe("cache", () => {
     await perms.close();
   });
 
+  test("close() unsubscribes from the storage watch exactly once", async () => {
+    const memory = createMemoryStorage();
+    let unsubscribed = 0;
+    // A strict unwatch, like the Redis driver's: a second call throws ("The client is closed").
+    const storage = Object.assign(Object.create(memory) as typeof memory, {
+      watch: async (...args: Parameters<typeof memory.watch>) => {
+        const off = await memory.watch(...args);
+        return () => {
+          if (++unsubscribed > 1) throw new Error("The client is closed");
+          off();
+        };
+      },
+    });
+    const perms = createPermissions({ catalog, storage, cache: { ttlMs: 60_000 } });
+    expect(await perms.can("u1", "billing.refund")).toBe(false); // starts the watch
+    await perms.close();
+    await perms.close();
+    expect(unsubscribed).toBe(1);
+  });
+
   test("a write during a load does not leave a stale entry", async () => {
     const storage = createMemoryStorage();
     let release!: () => void;
