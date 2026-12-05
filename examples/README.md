@@ -16,21 +16,22 @@ seeded by [`shared/users.ts`](./shared/users.ts)):
 | `usr_dana`  | member            | —               | `post:moderate`  |
 | `usr_emil`  | member            | —               | `billing:refund` |
 
-| Example                                 | What it shows                                                                                                   |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [`hono/`](./hono)                       | Panel at `/permissions`, `requirePermission` on a data-rule route (`post.publish`) and a granted one (refunds). |
-| [`elysia/`](./elysia)                   | The same with Elysia 1: the typed panel plugin, `beforeHandle` guards, an Eden treaty client.                   |
-| [`elysia2/`](./elysia2)                 | The same with Elysia 2 (`@xtandard/permissions/elysia2`, `@elysia/eden`).                                       |
-| [`express/`](./express)                 | The same with Express 5 (panel mounted **before** the body parser).                                             |
-| [`bun/`](./bun)                         | No framework: `Bun.serve` routes, `requirePermission(…)(handler)`.                                              |
-| [`next/`](./next)                       | Next.js App Router: `toNextHandler` catch-all, `withPermission` route handlers, a server component → `<Can>`.   |
-| [`better-auth/`](./better-auth)         | A real `betterAuth()` with the admin plugin + the permissions server and client plugins: sign up, grant, check. |
-| [`react-app/`](./react-app)             | Vite + React: `PermissionsProvider`, `useCan`, `<Can>` over the `/api/me` snapshot, `<PermissionsDashboard>`.   |
-| [`jwt/`](./jwt)                         | `jwtProvider` + `toKitAuth` protecting the panel (admins write, editors read) and routes; bad tokens → 401.     |
-| [`storage-drivers/`](./storage-drivers) | One grant scenario over memory / file / SQLite / libSQL / Postgres (PGlite) / unstorage (+ Redis).              |
-| [`ecosystem/`](./ecosystem)             | Entitlements × permissions through the rules' `ctx`, the audit / webhooks bridges, authorizing another panel.   |
+| Example                                 | What it shows                                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [`hono/`](./hono)                       | Panel at `/permissions`, `requirePermission` on a data-rule route (`post.publish`) and a granted one (refunds).  |
+| [`elysia/`](./elysia)                   | The same with Elysia 1: the typed panel plugin, `beforeHandle` guards, an Eden treaty client.                    |
+| [`elysia2/`](./elysia2)                 | The same with Elysia 2 (`@xtandard/permissions/elysia2`, `@elysia/eden`).                                        |
+| [`express/`](./express)                 | The same with Express 5 (panel mounted **before** the body parser).                                              |
+| [`bun/`](./bun)                         | No framework: `Bun.serve` routes, `requirePermission(…)(handler)`.                                               |
+| [`next/`](./next)                       | Next.js App Router: `toNextHandler` catch-all, `withPermission` route handlers, a server component → `<Can>`.    |
+| [`better-auth/`](./better-auth)         | A real `betterAuth()` with the admin plugin + the permissions server and client plugins: sign up, grant, check.  |
+| [`react-app/`](./react-app)             | Vite + React: `PermissionsProvider`, `useCan`, `<Can>` over the `/api/me` snapshot, `<PermissionsDashboard>`.    |
+| [`jwt/`](./jwt)                         | `jwtProvider` + `toKitAuth` protecting the panel (admins write, editors read) and routes; bad tokens → 401.      |
+| [`storage-drivers/`](./storage-drivers) | One grant scenario over memory / file / SQLite / libSQL / Postgres (PGlite) / unstorage (+ Redis).               |
+| [`rebac/`](./rebac)                     | Relationships (ReBAC): nested teams and folders, `requireRelation`, `listObjects`, a rule over preloaded tuples. |
+| [`ecosystem/`](./ecosystem)             | Entitlements × permissions through the rules' `ctx`, the audit / webhooks bridges, authorizing another panel.    |
 
-Every server example has the same routes, so their demos run the same scenario
+Every server example except `rebac/` (its own Drive-like catalog) has the same routes, so their demos run the same scenario
 ([`shared/scenario.ts`](./shared/scenario.ts)): the panel open to the admin only (`403` for a member,
 `401` without a session), the ownership rule deciding `post.publish` (and a stored role and a grant
 widening it), `billing:refund` granted in the panel — idempotently — and revoked again, the
@@ -46,7 +47,7 @@ bun run examples:demos                 # every demo, one after another
 ```
 
 Names: `hono`, `elysia`, `elysia2`, `express`, `bun`, `next`, `better-auth`, `react-app`, `jwt`,
-`storage-drivers`, `ecosystem`. `bun run test` runs every demo too (`test/examples.test.ts`).
+`storage-drivers`, `rebac`, `ecosystem`. `bun run test` runs every demo too (`test/examples.test.ts`).
 
 In this repo the examples run **from source** — no build, no per-example install:
 [`tsconfig.json`](./tsconfig.json) maps every `@xtandard/permissions/*` import to `src/` (Bun honors
