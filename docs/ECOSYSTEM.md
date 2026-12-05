@@ -1,0 +1,142 @@
+# Ecosystem
+
+`@xtandard/permissions` works on its own. Next to its siblings it answers one question —
+**who may do what** — and hands the rest to them (ADR 0011).
+
+## Entitlements vs permissions
+
+Both gate features; they decide different things:
+
+|                | `@xtandard/entitlements`                       | `@xtandard/permissions`                                |
+| -------------- | ---------------------------------------------- | ------------------------------------------------------ |
+| Question       | Does the **customer's plan** include this?     | May **this person** do this, to **this resource**?     |
+| Depends on     | the plan, add-ons, usage, limits               | the role, grants, the resource's data                  |
+| Changed by     | billing (a purchase, a cancel, a trial ending) | an admin (grant, revoke, set role) or the auth library |
+| Typical denial | "Upgrade to Pro" (402)                         | "Ask an admin" (403)                                   |
+| Scope          | an organization / customer                     | a user (subject)                                       |
+
+Most real gates need both: _the plan includes PDF export **and** this user may export reports_.
+Combine them by loading the entitlement decision first and passing it to the permission rules as
+`ctx` — the rules stay synchronous and the decision stays in one place:
+
+```ts
+interface Ctx {
+  plan: { pdfExport: boolean };
+}
+
+const catalog = definePermissions<{ report: ["view", "exportPdf"] }, Ctx>()({
+  roles: ["guest", "member", "admin"],
+  guestRole: "guest",
+  defaultRole: "member",
+  assignable: ["report:export"],
+  rules: {
+    guest: () => ({ report: { view: false, exportPdf: false } }),
+    member: ({ permissions, ctx }, { hasPermission }) => ({
+      report: {
+        view: true,
+        exportPdf: ctx.plan.pdfExport && hasPermission(permissions, "report:export"),
+      },
+    }),
+    admin: ({ ctx }) => ({ report: { view: true, exportPdf: ctx.plan.pdfExport } }),
+  },
+});
+
+const perms = createPermissions({ catalog, storage });
+
+// `ent` is an @xtandard/entitlements engine (createEntitlements(...)).
+const pdfExport = (await ent.check(org.id, "export_pdf")).allowed;
+const ability = await perms.ability(
+  { id: "user_1", role: "admin" },
+  { ctx: { plan: { pdfExport } } },
+);
+ability.can("report.exportPdf"); // the plan pays for it AND the role allows it
+```
+
+If the entitlement says no, answer with the entitlement's denial (it knows which plan would help); if
+the permission says no, answer 403. Don't store plan facts as grants: they change with billing, not
+with an admin's decision.
+
+## Audit — `@xtandard/permissions/bridges/audit`
+
+`auditHooks(audit, options?)` returns `after` hooks that call `audit.record(...)` for every committed
+grant, revoke and role change.
+
+```ts
+import { createAudit } from "@xtandard/audit";
+import { auditHooks } from "@xtandard/permissions/bridges/audit";
+
+const audit = createAudit({ storage });
+const perms = createPermissions({ catalog, storage, hooks: auditHooks(audit, { tenant: "acme" }) });
+
+await perms.grant({ subject: "user_1", permission: "post:moderate", actor: "admin_1" });
+// → audit.record({ tenant: "acme", action: "permissions.granted", actor: { id: "admin_1" }, targets: [subject, permission], … })
+```
+
+| Hook event      | Audit action               | Targets                                 | Metadata                                                      |
+| --------------- | -------------------------- | --------------------------------------- | ------------------------------------------------------------- |
+| `grant.created` | `permissions.granted`      | `subject`, `permission`                 | `permission`, `grantedBy`, `grantedAt`, `expiresAt`, `reason` |
+| `grant.revoked` | `permissions.revoked`      | `subject`, `permission`                 | the same; `reason` is the revoker's                           |
+| `role.changed`  | `permissions.role_changed` | `subject`, `role` (absent when cleared) | `role`, `previous`, `reason`                                  |
+
+Each record carries `occurredAt` (the commit time), the `actor` when there was one
+(`{ id, type?, name?, email? }`) and a one-line `description` ("Granted post:moderate",
+"Role member → admin", "Cleared the stored role (was admin)").
+
+| Option         | Default          | Description                                       |
+| -------------- | ---------------- | ------------------------------------------------- |
+| `tenant`       | ambient context  | A tenant for every event, or `(event) => tenant`. |
+| `actionPrefix` | `"permissions."` | Prefix of the audit action.                       |
+| `events`       | all three        | Only these hook event types.                      |
+
+## Webhooks — `@xtandard/permissions/bridges/webhooks`
+
+`webhooksHooks(webhooks, { application })` returns `after` hooks that call
+`webhooks.publish(application, { eventType, payload, timestamp, idempotencyKey })`.
+
+```ts
+import { createWebhooksCore } from "@xtandard/webhooks/core";
+import { PERMISSIONS_EVENT_TYPES, webhooksHooks } from "@xtandard/permissions/bridges/webhooks";
+
+const webhooks = createWebhooksCore({ storage });
+// The webhooks catalog only accepts known event types: register ours once.
+for (const type of PERMISSIONS_EVENT_TYPES) await webhooks.upsertEventType(type);
+
+const perms = createPermissions({
+  catalog,
+  storage,
+  hooks: webhooksHooks(webhooks, { application: "my-app" }),
+});
+```
+
+| Event type                 | Payload                                                                |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `permissions.granted`      | `{ subject, permission, grant, actor }`                                |
+| `permissions.revoked`      | `{ subject, permission, grant, actor, reason? }`                       |
+| `permissions.role_changed` | `{ subject, role, previous, actor, reason? }` (`role: null` = cleared) |
+
+`actor` is the actor's id (or `null`). The idempotency key names the change — event, subject,
+permission and commit time — so a re-delivered hook dedupes.
+
+| Option        | Default          | Description                                                                   |
+| ------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `application` | required         | The webhooks application: a fixed key, or `(event) => key` (e.g. per tenant). |
+| `eventPrefix` | `"permissions."` | Prefix of the event type; change it together with the registered types.       |
+| `events`      | all three        | Only these hook event types.                                                  |
+
+Unlike the entitlements bridge (whose application defaults to the customer), `application` is
+required: a subject is a user, not a webhooks consumer.
+
+## How the bridges are built
+
+Both bridges are **structurally typed**: they import nothing from `@xtandard/audit` or
+`@xtandard/webhooks`, so installing permissions never pulls them in, and any object with a compatible
+`record` / `publish` works (`AuditRecorderLike`, `WebhooksPublisherLike`). They are ordinary `after`
+hooks: combine them with your own in the `hooks` array, and a failing audit log or webhooks store is
+reported to `onHookError` without undoing the grant.
+
+## Authorizing other xtandard panels
+
+The flags, webhooks, audit and entitlements panels ask an `AuthorizationProvider` before every
+action. A host can answer those questions with its permissions catalog — one place for "who may
+manage webhooks endpoints" — through `permissionsAuthorization(perms, map)`, which maps each panel
+action to a permission path. See [AUTHORIZATION.md](./AUTHORIZATION.md#authorizing-other-xtandard-panels).

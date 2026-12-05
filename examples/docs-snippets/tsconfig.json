@@ -1,0 +1,54 @@
+// Every code sample in README.md and docs/*.md that can compile lives here and is typechecked
+// against the source (`bun run docs:snippets`). The paths map each published subpath to src/.
+{
+  "extends": "@xtandard/kit/tsconfig/base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@xtandard/permissions": ["../../src/index.ts"],
+      "@xtandard/permissions/catalog": ["../../src/catalog.ts"],
+      "@xtandard/permissions/testing": ["../../src/testing.ts"],
+      "@xtandard/permissions/auth/none": ["../../src/entry-auth-none.ts"],
+      "@xtandard/permissions/auth/basic": ["../../src/entry-auth-basic.ts"],
+      "@xtandard/permissions/auth/delegated": ["../../src/entry-auth-delegated.ts"],
+      "@xtandard/permissions/authorization/none": ["../../src/entry-authorization-none.ts"],
+      "@xtandard/permissions/authorization/roles": ["../../src/entry-authorization-roles.ts"],
+      "@xtandard/permissions/authorization/delegated": [
+        "../../src/entry-authorization-delegated.ts"
+      ],
+      "@xtandard/permissions/authorization/permissions": [
+        "../../src/entry-authorization-permissions.ts"
+      ],
+      "@xtandard/permissions/bun": ["../../src/entry-bun.ts"],
+      "@xtandard/permissions/elysia": ["../../src/entry-elysia.ts"],
+      "@xtandard/permissions/elysia2": ["../../src/entry-elysia2.ts"],
+      "@xtandard/permissions/express": ["../../src/entry-express.ts"],
+      "@xtandard/permissions/hono": ["../../src/entry-hono.ts"],
+      "@xtandard/permissions/next": ["../../src/entry-next.ts"],
+      "@xtandard/permissions/hooks/log": ["../../src/entry-hooks-log.ts"],
+      "@xtandard/permissions/storage/memory": ["../../src/entry-storage-memory.ts"],
+      "@xtandard/permissions/storage/file": ["../../src/entry-storage-file.ts"],
+      "@xtandard/permissions/storage/redis": ["../../src/entry-storage-redis.ts"],
+      "@xtandard/permissions/storage/postgres": ["../../src/entry-storage-postgres.ts"],
+      "@xtandard/permissions/storage/drizzle": ["../../src/entry-storage-drizzle.ts"],
+      "@xtandard/permissions/storage/mongodb": ["../../src/entry-storage-mongodb.ts"],
+      "@xtandard/permissions/storage/sqlite": ["../../src/entry-storage-sqlite.ts"],
+      "@xtandard/permissions/storage/libsql": ["../../src/entry-storage-libsql.ts"],
+      "@xtandard/permissions/storage/unstorage": ["../../src/entry-storage-unstorage.ts"],
+      "@xtandard/permissions/storage/cloudflare-kv": ["../../src/entry-storage-cloudflare-kv.ts"],
+      "@xtandard/permissions/drizzle/pg": ["../../src/entry-drizzle-pg.ts"],
+      "@xtandard/permissions/drizzle/mysql": ["../../src/entry-drizzle-mysql.ts"],
+      "@xtandard/permissions/drizzle/sqlite": ["../../src/entry-drizzle-sqlite.ts"],
+      "@xtandard/permissions/auth/better-auth": ["../../src/entry-auth-better-auth.ts"],
+      "@xtandard/permissions/auth/session": ["../../src/entry-auth-session.ts"],
+      "@xtandard/permissions/auth/jwt": ["../../src/entry-auth-jwt.ts"],
+      "@xtandard/permissions/better-auth": ["../../src/entry-better-auth.ts"],
+      "@xtandard/permissions/better-auth/client": ["../../src/entry-better-auth-client.ts"],
+      "@xtandard/permissions/bridges/audit": ["../../src/entry-bridges-audit.ts"],
+      "@xtandard/permissions/bridges/webhooks": ["../../src/entry-bridges-webhooks.ts"],
+      "@xtandard/permissions/react": ["../../src/entry-react.ts"],
+      "@xtandard/permissions/react/embed": ["../../src/entry-react-embed.ts"]
+    }
+  },
+  "include": ["*.ts", "*.tsx"]
+}
