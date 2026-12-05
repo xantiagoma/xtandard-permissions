@@ -3,7 +3,10 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
-## Unreleased
+## v0.2.0
+
+Roles can be owned by the auth provider (ADR 0014). Backwards compatible for engine callers
+(`roleSource` defaults to `"stored"`); see the migration notes for hand-built subject views.
 
 ### 🚀 Enhancements
 
@@ -22,6 +25,11 @@ generated from conventional commits with `changelogen` (see [Releases](./docs/RE
 - **ui:** roles show their source ("stored", "from auth provider", "default — provider role
   unknown"); in external mode **Change role** is hidden everywhere.
 - **cli:** `serve --role-source external` / `PERMISSIONS_ROLE_SOURCE`.
+
+### 🩹 Fixes
+
+- **ci:** `release.yml` treats npm's 409 "previously staged / published" as already published, so
+  a tag still gets its GitHub Release.
 
 ### Migration
 

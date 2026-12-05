@@ -1,6 +1,6 @@
 {
   "name": "@xtandard/permissions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Embeddable permissions service as a library: a typed catalog of roles and assignable permissions in code, per-subject grants in any storage, synchronous checks, an admin panel, React hooks and auth-library integrations.",
   "keywords": [
     "abac",
