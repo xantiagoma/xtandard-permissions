@@ -41,6 +41,12 @@ import {
   evaluateGuard,
   guardEngine,
   outcomeResponse,
+  evaluateRelationGuard,
+  relationGuardEngine,
+  relationOutcomeResponse,
+  type RelationDecision,
+  type RelationObjectInput,
+  type RequireRelationOptions,
   type PathOf,
   type RequirePermissionOptions,
 } from "./guard.ts";
@@ -94,6 +100,44 @@ export function withPermission<
     );
     if (!outcome.allowed) return outcomeResponse(outcome, options, request);
     return handler(request, { ...context, permission: outcome.result });
+  };
+}
+
+/** Options of {@link withRelation}. */
+export interface WithRelationOptions<
+  E extends AnyPermissions,
+> extends RequireRelationOptions<Request> {
+  engine: E;
+  relation: string;
+  /** The object: fixed, or from the request. */
+  object: RelationObjectInput<Request>;
+}
+
+/**
+ * Wrap an App Router route handler with a relationship guard (ReBAC). The handler's second
+ * argument is Next's route context plus `relation` (the allowing decision).
+ */
+export function withRelation<
+  E extends AnyPermissions,
+  Ctx extends object = { params: Promise<Record<string, string | string[]>> },
+>(
+  handler: (
+    request: Request,
+    context: Ctx & { relation: RelationDecision },
+  ) => Response | Promise<Response>,
+  options: WithRelationOptions<E>,
+): (request: Request, context: Ctx) => Promise<Response> {
+  return async (request, context) => {
+    const outcome = await evaluateRelationGuard(
+      relationGuardEngine(options.engine),
+      options.relation,
+      options.object,
+      options,
+      request,
+      (r) => r,
+    );
+    if (!outcome.allowed) return relationOutcomeResponse(outcome, options, request);
+    return handler(request, { ...context, relation: outcome.result });
   };
 }
 

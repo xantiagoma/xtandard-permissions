@@ -18,6 +18,12 @@ import {
   evaluateGuard,
   guardEngine,
   outcomeResponse,
+  evaluateRelationGuard,
+  relationGuardEngine,
+  relationOutcomeResponse,
+  type RelationDecision,
+  type RelationObjectInput,
+  type RequireRelationOptions,
   type PathOf,
   type RequirePermissionOptions,
 } from "./guard.ts";
@@ -85,6 +91,8 @@ export interface ElysiaGuardContext {
   request: Request;
   /** Set by the guard to the allowing decision. */
   permission?: CheckResult;
+  /** Set by `requireRelation` to the allowing relationship decision. */
+  relation?: RelationDecision;
   [key: string]: unknown;
 }
 
@@ -114,4 +122,44 @@ export function requirePermission<
   };
 }
 
-export type { PermissionsPanelOptions, RequirePermissionOptions };
+/**
+ * An Elysia `beforeHandle` guard (1.x and 2.x) for a relationship (ReBAC): the caller
+ * (`user:{id}` unless `subjectRef`) must have `relation` on the object; sets `ctx.relation`.
+ *
+ * ```ts
+ * app.put("/docs/:id", handler, {
+ *   beforeHandle: requireRelation(perms, "editor", (c) => `doc:${c.params.id}`, { provider }),
+ * });
+ * ```
+ */
+export function requireRelation<
+  E extends AnyPermissions,
+  Ctx extends ElysiaGuardContext = ElysiaGuardContext,
+>(
+  engine: E,
+  relation: string,
+  object: RelationObjectInput<Ctx>,
+  options: RequireRelationOptions<Ctx>,
+): (ctx: Ctx) => Promise<Response | undefined> {
+  return async (ctx) => {
+    const outcome = await evaluateRelationGuard(
+      relationGuardEngine(engine),
+      relation,
+      object,
+      options,
+      ctx,
+      (c) => c.request,
+    );
+    if (!outcome.allowed) return relationOutcomeResponse(outcome, options, ctx);
+    ctx.relation = outcome.result;
+    return undefined;
+  };
+}
+
+export type {
+  PermissionsPanelOptions,
+  RelationDecision,
+  RelationObjectInput,
+  RequirePermissionOptions,
+  RequireRelationOptions,
+};

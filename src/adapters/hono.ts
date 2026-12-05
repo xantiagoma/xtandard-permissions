@@ -31,6 +31,12 @@ import {
   evaluateGuard,
   guardEngine,
   outcomeResponse,
+  evaluateRelationGuard,
+  relationGuardEngine,
+  relationOutcomeResponse,
+  type RelationDecision,
+  type RelationObjectInput,
+  type RequireRelationOptions,
   type PathOf,
   type RequirePermissionOptions,
 } from "./guard.ts";
@@ -84,4 +90,42 @@ export function requirePermission<E extends AnyPermissions>(
   };
 }
 
-export type { PermissionsPanelOptions, RequirePermissionOptions };
+/** Context variables set by {@link requireRelation}. */
+export interface RelationVariables {
+  /** The allowing relationship decision. */
+  relation: RelationDecision;
+}
+
+/**
+ * Hono middleware guarding a route with a relationship (ReBAC): the caller (`user:{id}` unless
+ * `subjectRef`) must have `relation` on the object (`(c) => \`doc:${c.req.param("id")}\``).
+ */
+export function requireRelation<E extends AnyPermissions>(
+  engine: E,
+  relation: string,
+  object: RelationObjectInput<Context>,
+  options: RequireRelationOptions<Context>,
+): MiddlewareHandler<{ Variables: RelationVariables }> {
+  return async (c, next) => {
+    const ctx = c as unknown as Context;
+    const outcome = await evaluateRelationGuard(
+      relationGuardEngine(engine),
+      relation,
+      object,
+      options,
+      ctx,
+      (x) => x.req.raw,
+    );
+    if (!outcome.allowed) return relationOutcomeResponse(outcome, options, ctx);
+    c.set("relation", outcome.result);
+    await next();
+  };
+}
+
+export type {
+  PermissionsPanelOptions,
+  RelationDecision,
+  RelationObjectInput,
+  RequirePermissionOptions,
+  RequireRelationOptions,
+};
