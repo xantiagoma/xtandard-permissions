@@ -261,13 +261,11 @@ function EffectiveSubjects({ object, relation }: { object: string; relation: str
     staleTime: 5_000,
   });
   return (
-    <SectionCard
-      title={`Effective: who is ${relation} of ${object}`}
-      className="mt-6"
-      data-testid="effective-subjects"
-    >
-      <RefList query={query} empty="Nobody." />
-    </SectionCard>
+    <div data-testid="effective-subjects">
+      <SectionCard title={`Effective: who is ${relation} of ${object}`} className="mt-6">
+        <RefList query={query} empty="Nobody." />
+      </SectionCard>
+    </div>
   );
 }
 
@@ -283,7 +281,15 @@ function EffectiveObjects({
 }) {
   const withRelation = types.filter((t) => t.relations.some((r) => r.name === relation));
   const query = useQuery({
-    queryKey: [...keys.relationships, "objects", subject, relation],
+    queryKey: [
+      ...keys.relationships,
+      "objects",
+      subject,
+      relation,
+      withRelation.map((t) => t.type),
+    ],
+    // The catalog (the types to walk) loads first.
+    enabled: withRelation.length > 0,
     queryFn: async () =>
       (
         await Promise.all(withRelation.map((t) => listObjects({ subject, relation, type: t.type })))
@@ -291,13 +297,11 @@ function EffectiveObjects({
     staleTime: 5_000,
   });
   return (
-    <SectionCard
-      title={`Effective: where ${subject} is ${relation}`}
-      className="mt-6"
-      data-testid="effective-objects"
-    >
-      <RefList query={query} empty="Nowhere." />
-    </SectionCard>
+    <div data-testid="effective-objects">
+      <SectionCard title={`Effective: where ${subject} is ${relation}`} className="mt-6">
+        <RefList query={{ ...query, isLoading: query.isPending }} empty="Nowhere." />
+      </SectionCard>
+    </div>
   );
 }
 
