@@ -62,7 +62,9 @@ describe("betterAuthProvider", () => {
 
   test("admin plugin role (comma-separated) is split and mapped", async () => {
     const auth = fake(sessionOf({ role: "admin,user" }));
-    const subject = await betterAuthProvider(auth, { mapRole: { user: "member" } }).getSubject(req());
+    const subject = await betterAuthProvider(auth, { mapRole: { user: "member" } }).getSubject(
+      req(),
+    );
     expect(subject).toEqual({
       id: "u1",
       role: ["admin", "member"],
@@ -77,7 +79,10 @@ describe("betterAuthProvider", () => {
   });
 
   test("organization role source uses the active member role", async () => {
-    const auth = fake(sessionOf({ role: "user" }, { activeOrganizationId: "org_1" }), "owner,admin");
+    const auth = fake(
+      sessionOf({ role: "user" }, { activeOrganizationId: "org_1" }),
+      "owner,admin",
+    );
     const provider = betterAuthProvider(auth, { roleSource: "organization" });
     expect(await provider.getSubject(req())).toMatchObject({
       role: ["owner", "admin"],

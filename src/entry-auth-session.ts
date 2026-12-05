@@ -9,5 +9,4 @@
  */
 
 export { sessionProvider, type SessionProviderOptions } from "./auth-provider/session.ts";
-export * from "./auth-provider/contract.ts";
-export * from "./auth-provider/kit.ts";
+export * from "./auth-provider/index.ts";

@@ -111,6 +111,17 @@ export type {
   SubjectView,
 } from "./engine.ts";
 
+// Auth provider contract (ADR 0006); implementations live in `auth/{better-auth,session,jwt}`
+export { normalizeRoles, splitRoles, subjectOf, toKitAuth } from "./auth-provider/index.ts";
+export type {
+  KitAuth,
+  KitAuthEngine,
+  PermissionsAuthProvider,
+  ProviderRoleOptions,
+  RoleMapper,
+  ToKitAuthOptions,
+} from "./auth-provider/index.ts";
+
 // Errors
 export {
   AsyncRuleError,

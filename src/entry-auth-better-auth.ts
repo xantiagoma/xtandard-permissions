@@ -15,5 +15,4 @@ export {
   type BetterAuthProviderOptions,
   type BetterAuthSessionLike,
 } from "./auth-provider/better-auth.ts";
-export * from "./auth-provider/contract.ts";
-export * from "./auth-provider/kit.ts";
+export * from "./auth-provider/index.ts";

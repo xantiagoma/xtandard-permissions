@@ -165,7 +165,9 @@ export function jwtProvider(options: JwtProviderOptions): PermissionsAuthProvide
         if (isInvalidToken(jose, error)) return null;
         throw error;
       }
-      const mapped = options.map ? options.map(claims, request) : defaultMap(claims, options.roleClaim);
+      const mapped = options.map
+        ? options.map(claims, request)
+        : defaultMap(claims, options.roleClaim);
       if (!mapped) return null;
       return identity({ ...mapped, role: normalizeRoles(mapped.role, options.mapRole) });
     },

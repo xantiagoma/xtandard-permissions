@@ -4,13 +4,13 @@
 and **what role it gives them**, through a small contract (ADR 0006), and ships three
 implementations of it plus a better-auth plugin (ADR 0007).
 
-| You use                               | Import                                      | What you get                                        |
-| ------------------------------------- | ------------------------------------------- | --------------------------------------------------- |
-| better-auth                           | `@xtandard/permissions/better-auth`         | a server plugin: `/api/auth/permissions/*`          |
-| better-auth (client)                  | `@xtandard/permissions/better-auth/client`  | `authClient.permissions.*`, typed                   |
-| better-auth, for the panel / router   | `@xtandard/permissions/auth/better-auth`    | `betterAuthProvider(auth)`                          |
-| Auth.js, Clerk, Lucia, your own       | `@xtandard/permissions/auth/session`        | `sessionProvider({ getSession, map })`              |
-| a JWT (Bearer header or cookie)       | `@xtandard/permissions/auth/jwt`            | `jwtProvider({ secret \| jwks, … })` (peer: `jose`) |
+| You use                             | Import                                     | What you get                                        |
+| ----------------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| better-auth                         | `@xtandard/permissions/better-auth`        | a server plugin: `/api/auth/permissions/*`          |
+| better-auth (client)                | `@xtandard/permissions/better-auth/client` | `authClient.permissions.*`, typed                   |
+| better-auth, for the panel / router | `@xtandard/permissions/auth/better-auth`   | `betterAuthProvider(auth)`                          |
+| Auth.js, Clerk, Lucia, your own     | `@xtandard/permissions/auth/session`       | `sessionProvider({ getSession, map })`              |
+| a JWT (Bearer header or cookie)     | `@xtandard/permissions/auth/jwt`           | `jwtProvider({ secret \| jwks, … })` (peer: `jose`) |
 
 ## The contract
 
@@ -83,14 +83,14 @@ export const auth = betterAuth({
 });
 ```
 
-| Endpoint                     | Server API                         | Who may call                                     |
-| ---------------------------- | ---------------------------------- | ------------------------------------------------ |
-| `GET /permissions/me`        | `auth.api.getPermissions`          | any session                                      |
-| `POST /permissions/check`    | `auth.api.checkPermission`         | any session; `subject` other than yours: manager |
-| `GET /permissions/list`      | `auth.api.listPermissionGrants`    | your own grants; anything else: manager          |
-| `POST /permissions/grant`    | `auth.api.grantPermission`         | manager                                          |
-| `POST /permissions/revoke`   | `auth.api.revokePermission`        | manager                                          |
-| `GET /permissions/history`   | `auth.api.listPermissionHistory`   | your own history; anything else: manager         |
+| Endpoint                   | Server API                       | Who may call                                     |
+| -------------------------- | -------------------------------- | ------------------------------------------------ |
+| `GET /permissions/me`      | `auth.api.getPermissions`        | any session                                      |
+| `POST /permissions/check`  | `auth.api.checkPermission`       | any session; `subject` other than yours: manager |
+| `GET /permissions/list`    | `auth.api.listPermissionGrants`  | your own grants; anything else: manager          |
+| `POST /permissions/grant`  | `auth.api.grantPermission`       | manager                                          |
+| `POST /permissions/revoke` | `auth.api.revokePermission`      | manager                                          |
+| `GET /permissions/history` | `auth.api.listPermissionHistory` | your own history; anything else: manager         |
 
 - `/permissions/me` returns `{ subject, canManage, snapshot }`. `snapshot` is what the React
   provider hydrates from, so a server component can pass it down without a second request.
@@ -160,7 +160,9 @@ import { auth } from "@/auth";
 export const provider = sessionProvider({
   getSession: () => auth(),
   map: (s) =>
-    s.user?.id ? { id: s.user.id, role: s.user.role, name: s.user.name, email: s.user.email } : null,
+    s.user?.id
+      ? { id: s.user.id, role: s.user.role, name: s.user.name, email: s.user.email }
+      : null,
 });
 ```
 

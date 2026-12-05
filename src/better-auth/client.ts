@@ -10,7 +10,6 @@ import type { AnyPermissions } from "../engine.ts";
 import { PERMISSIONS_ERROR_CODES } from "./error-codes.ts";
 import type { PermissionsPlugin } from "./server.ts";
 
-
 /**
  * The client plugin. Pass the engine type to get your catalog's types in responses.
  *

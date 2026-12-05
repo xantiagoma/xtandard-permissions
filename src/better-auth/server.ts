@@ -25,11 +25,7 @@ import {
   betterAuthIdentity,
   type BetterAuthSessionLike,
 } from "../auth-provider/better-auth.ts";
-import type {
-  PermissionsSubject,
-  RoleMapper,
-  SubjectIdentity,
-} from "../auth-provider/contract.ts";
+import type { PermissionsSubject, RoleMapper, SubjectIdentity } from "../auth-provider/contract.ts";
 import type { AnyPermissions } from "../engine.ts";
 import { PERMISSIONS_ERROR_CODES } from "./error-codes.ts";
 
@@ -117,8 +113,10 @@ function toApiError(error: unknown): unknown {
   const name = (error as { name?: unknown } | null)?.name;
   const message = (error as { message?: unknown } | null)?.message;
   const detail = typeof message === "string" && message ? { message } : {};
-  const code = (status: Parameters<typeof APIError.from>[0], raw: { code: string; message: string }) =>
-    APIError.from(status, { ...raw, ...detail });
+  const code = (
+    status: Parameters<typeof APIError.from>[0],
+    raw: { code: string; message: string },
+  ) => APIError.from(status, { ...raw, ...detail });
   switch (name) {
     case "UnknownPermissionError":
       return code("BAD_REQUEST", PERMISSIONS_ERROR_CODES.PERMISSIONS_UNKNOWN_PERMISSION);
@@ -183,7 +181,8 @@ export const permissions = <P extends AnyPermissions>(options: PermissionsPlugin
             options.mapRole ? { mapRole: options.mapRole } : {},
           )
       : null;
-    if (!identity?.id) throw APIError.from("UNAUTHORIZED", PERMISSIONS_ERROR_CODES.PERMISSIONS_NO_SUBJECT);
+    if (!identity?.id)
+      throw APIError.from("UNAUTHORIZED", PERMISSIONS_ERROR_CODES.PERMISSIONS_NO_SUBJECT);
     const snapshot = await engine.snapshot(identity);
     const subject: PermissionsSubject = { id: identity.id, role: snapshot.subject.role };
     if (identity.name !== undefined) subject.name = identity.name;
@@ -194,7 +193,8 @@ export const permissions = <P extends AnyPermissions>(options: PermissionsPlugin
         ? (await options.canManage(subject, request)) === true
         : engine.catalog.isManagerRole(subject.role);
     const requireManage = async () => {
-      if (!(await canManage())) throw APIError.from("FORBIDDEN", PERMISSIONS_ERROR_CODES.PERMISSIONS_FORBIDDEN);
+      if (!(await canManage()))
+        throw APIError.from("FORBIDDEN", PERMISSIONS_ERROR_CODES.PERMISSIONS_FORBIDDEN);
     };
     return { identity, subject, snapshot, canManage, requireManage };
   };
@@ -272,7 +272,8 @@ export const permissions = <P extends AnyPermissions>(options: PermissionsPlugin
             const me = await caller(ctx);
             const query = ctx.query ?? {};
             const subject = query.subject;
-            if (subject !== me.subject.id || query.permission !== undefined) await me.requireManage();
+            if (subject !== me.subject.id || query.permission !== undefined)
+              await me.requireManage();
             const filter: Record<string, unknown> = {};
             if (subject !== undefined) filter.subject = subject;
             if (query.permission !== undefined) filter.permission = query.permission;

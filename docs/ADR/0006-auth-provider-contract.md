@@ -54,7 +54,7 @@ interface SubjectIdentity {
   effective role is the stored role (`setRole`) when there is one, so it needs storage. It returns
   `{ auth, authorization }`:
   - `auth`: the kit `AuthProvider`. Principal = `{ id, name, email, roles: [effectiveRole],
-    metadata: { subject } }`, where `subject` is the resolved `PermissionsSubject`.
+metadata: { subject } }`, where `subject` is the resolved `PermissionsSubject`.
   - `authorization`: a kit `AuthorizationProvider` for the panel's actions. No principal → deny.
     Mutating actions (`grants:write`, `roles:write`, overridable with `isMutating`) → `canManage`.
     Read actions → `canRead`, which **defaults to `canManage`**: the panel lists every subject's

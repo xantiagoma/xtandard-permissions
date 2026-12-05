@@ -69,7 +69,8 @@ export async function betterAuthRole(
   headers: Headers,
   options: BetterAuthProviderOptions,
 ): Promise<string[] | null> {
-  if (options.roleSource !== "organization") return normalizeRoles(session.user.role, options.mapRole);
+  if (options.roleSource !== "organization")
+    return normalizeRoles(session.user.role, options.mapRole);
   if (!session.session.activeOrganizationId) return null;
   const member = await auth.api.getActiveMemberRole!({ headers });
   return normalizeRoles((member as { role?: unknown } | null)?.role, options.mapRole);

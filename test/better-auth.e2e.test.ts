@@ -1,0 +1,302 @@
+/**
+ * End to end against a REAL `betterAuth()` instance: memory adapter, email/password, the admin
+ * plugin and the permissions server plugin, called through `auth.handler` with real session
+ * cookies; the client plugin runs against the same handler.
+ */
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { createAuthClient } from "better-auth/client";
+import { admin } from "better-auth/plugins";
+import { beforeAll, describe, expect, test } from "vitest";
+import { betterAuthProvider } from "../src/auth-provider/better-auth.ts";
+import { toKitAuth } from "../src/auth-provider/kit.ts";
+import { permissionsClient } from "../src/better-auth/client.ts";
+import { permissions } from "../src/better-auth/server.ts";
+import { createTestPermissions } from "../src/testing.ts";
+import { catalog } from "./fixtures.ts";
+
+const BASE = "http://localhost:3000";
+
+function setup() {
+  const { perms } = createTestPermissions({ catalog });
+  const db: Record<string, Record<string, unknown>[]> = {
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  };
+  const auth = betterAuth({
+    baseURL: BASE,
+    secret: "a-test-secret-for-better-auth-at-least-32-chars",
+    database: memoryAdapter(db),
+    emailAndPassword: { enabled: true },
+    plugins: [admin(), permissions({ engine: perms, mapRole: { user: "member" } })],
+    telemetry: { enabled: false },
+  });
+  return { perms, auth, db };
+}
+
+type Setup = ReturnType<typeof setup>;
+
+const cookieOf = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+
+async function signUp(auth: Setup["auth"], email: string, name: string) {
+  const response = await auth.handler(
+    new Request(`${BASE}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE },
+      body: JSON.stringify({ email, password: "correct-horse-battery", name }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { user: { id: string } };
+  return { id: body.user.id, cookie: cookieOf(response) };
+}
+
+function call(auth: Setup["auth"], path: string, cookie?: string, body?: unknown) {
+  const headers: Record<string, string> = { origin: BASE };
+  if (cookie) headers.cookie = cookie;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  return auth.handler(
+    new Request(`${BASE}/api/auth${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }),
+  );
+}
+
+describe("better-auth plugin, end to end", () => {
+  let s: Setup;
+  let adminUser: { id: string; cookie: string };
+  let member: { id: string; cookie: string };
+
+  beforeAll(async () => {
+    s = setup();
+    adminUser = await signUp(s.auth, "admin@example.com", "Admin");
+    member = await signUp(s.auth, "member@example.com", "Member");
+    const ctx = await s.auth.$context;
+    await ctx.internalAdapter.updateUser(adminUser.id, { role: "admin" });
+  });
+
+  test("/permissions/me: role from the admin plugin (user → member), snapshot, canManage", async () => {
+    const me = await call(s.auth, "/permissions/me", member.cookie);
+    expect(me.status).toBe(200);
+    expect(await me.json()).toEqual({
+      subject: { id: member.id, role: "member", name: "Member", email: "member@example.com" },
+      canManage: false,
+      snapshot: { subject: { id: member.id, role: "member" }, permissions: [] },
+    });
+    const adminMe = (await (await call(s.auth, "/permissions/me", adminUser.cookie)).json()) as {
+      subject: { role: string };
+      canManage: boolean;
+    };
+    expect(adminMe.subject.role).toBe("admin");
+    expect(adminMe.canManage).toBe(true);
+  });
+
+  test("401 without a session on every endpoint", async () => {
+    for (const [path, body] of [
+      ["/permissions/me", undefined],
+      ["/permissions/check", { path: "post.read" }],
+      ["/permissions/list", undefined],
+      ["/permissions/grant", { subject: member.id, permission: "post:moderate" }],
+      ["/permissions/revoke", { subject: member.id, permission: "post:moderate" }],
+      ["/permissions/history", undefined],
+    ] as const) {
+      const response = await call(s.auth, path, undefined, body);
+      expect(response.status, path).toBe(401);
+    }
+  });
+
+  test("grant: 403 as member, 200 as admin, then check reflects it; revoke undoes it", async () => {
+    const post = { id: "p1", authorId: "someone-else" };
+    const check = async () =>
+      (await (
+        await call(s.auth, "/permissions/check", member.cookie, {
+          path: "post.publish",
+          data: post,
+        })
+      ).json()) as { allowed: boolean; role: string; reason: string };
+
+    expect(await check()).toMatchObject({ allowed: false, role: "member" });
+
+    const denied = await call(s.auth, "/permissions/grant", member.cookie, {
+      subject: member.id,
+      permission: "post:moderate",
+    });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: "PERMISSIONS_FORBIDDEN" });
+
+    const granted = await call(s.auth, "/permissions/grant", adminUser.cookie, {
+      subject: member.id,
+      permission: "post:moderate",
+      reason: "moderator rota",
+    });
+    expect(granted.status).toBe(200);
+    expect(await granted.json()).toMatchObject({
+      created: true,
+      grant: { subject: member.id, permission: "post:moderate", grantedBy: adminUser.id },
+    });
+
+    expect(await check()).toMatchObject({ allowed: true, role: "member", reason: "role-rule" });
+    const me = (await (await call(s.auth, "/permissions/me", member.cookie)).json()) as {
+      snapshot: { permissions: string[] };
+    };
+    expect(me.snapshot.permissions).toEqual(["post:moderate"]);
+
+    const revoked = await call(s.auth, "/permissions/revoke", adminUser.cookie, {
+      subject: member.id,
+      permission: "post:moderate",
+    });
+    expect(await revoked.json()).toMatchObject({ removed: true });
+    expect(await check()).toMatchObject({ allowed: false });
+  });
+
+  test("list and history: own for anyone, others for managers only", async () => {
+    await call(s.auth, "/permissions/grant", adminUser.cookie, {
+      subject: member.id,
+      permission: "billing:refund",
+    });
+    const own = await call(s.auth, `/permissions/list?subject=${member.id}`, member.cookie);
+    expect(own.status).toBe(200);
+    expect(((await own.json()) as { grants: { permission: string }[] }).grants).toEqual([
+      expect.objectContaining({ permission: "billing:refund" }),
+    ]);
+    expect((await call(s.auth, "/permissions/list", member.cookie)).status).toBe(403);
+    expect(
+      (await call(s.auth, `/permissions/list?subject=${adminUser.id}`, member.cookie)).status,
+    ).toBe(403);
+    expect((await call(s.auth, "/permissions/list", adminUser.cookie)).status).toBe(200);
+
+    const history = await call(
+      s.auth,
+      `/permissions/history?subject=${member.id}&limit=2`,
+      member.cookie,
+    );
+    expect(history.status).toBe(200);
+    const page = (await history.json()) as {
+      entries: { type: string }[];
+      nextCursor: string | null;
+    };
+    expect(page.entries).toHaveLength(2);
+    expect(page.entries[0]).toMatchObject({ type: "grant", actor: adminUser.id });
+    expect((await call(s.auth, "/permissions/history", member.cookie)).status).toBe(403);
+  });
+
+  test("validation and engine errors are typed", async () => {
+    const unknown = await call(s.auth, "/permissions/grant", adminUser.cookie, {
+      subject: member.id,
+      permission: "nope:nope",
+    });
+    expect(unknown.status).toBe(400);
+    expect(await unknown.json()).toMatchObject({ code: "PERMISSIONS_UNKNOWN_PERMISSION" });
+    const invalid = await call(s.auth, "/permissions/grant", adminUser.cookie, { subject: "" });
+    expect(invalid.status).toBe(400);
+    const badLimit = await call(s.auth, "/permissions/history?limit=0", adminUser.cookie);
+    expect(badLimit.status).toBe(400);
+  });
+
+  test("check another subject: managers only", async () => {
+    const asAdmin = await call(s.auth, "/permissions/check", adminUser.cookie, {
+      path: "post.delete",
+      subject: member.id,
+    });
+    expect(await asAdmin.json()).toMatchObject({
+      allowed: false,
+      subject: member.id,
+      role: "member",
+    });
+    const asMember = await call(s.auth, "/permissions/check", member.cookie, {
+      path: "post.delete",
+      subject: adminUser.id,
+    });
+    expect(asMember.status).toBe(403);
+  });
+
+  test("server API (auth.api.*) with headers works too", async () => {
+    const headers = new Headers({ cookie: adminUser.cookie });
+    const result = await s.auth.api.checkPermission({ headers, body: { path: "post.delete" } });
+    expect(result).toMatchObject({ allowed: true, role: "admin" });
+    const me = await s.auth.api.getPermissions({ headers });
+    expect(me.canManage).toBe(true);
+  });
+
+  test("betterAuthProvider + toKitAuth over the same instance (panel / router)", async () => {
+    const { auth, authorization } = toKitAuth(
+      betterAuthProvider(s.auth, { mapRole: { user: "member" } }),
+      s.perms,
+    );
+    const request = new Request(`${BASE}/admin`, { headers: { cookie: adminUser.cookie } });
+    const principal = await auth.authenticate(request);
+    expect(principal).toMatchObject({ id: adminUser.id, roles: ["admin"] });
+    expect(
+      await authorization.authorize({ principal, action: "grants:write", resource: {}, request }),
+    ).toBe(true);
+    const memberRequest = new Request(`${BASE}/admin`, { headers: { cookie: member.cookie } });
+    const memberPrincipal = await auth.authenticate(memberRequest);
+    expect(memberPrincipal?.roles).toEqual(["member"]);
+    expect(
+      await authorization.authorize({
+        principal: memberPrincipal,
+        action: "grants:write",
+        resource: {},
+        request: memberRequest,
+      }),
+    ).toBe(false);
+    expect(await auth.authenticate(new Request(`${BASE}/admin`))).toBeNull();
+  });
+
+  test("the client plugin talks to the server plugin", async () => {
+    const clientFor = (cookie: string) =>
+      createAuthClient({
+        baseURL: BASE,
+        plugins: [permissionsClient<typeof s.perms>()],
+        fetchOptions: {
+          customFetchImpl: async (input, init) => {
+            const request = new Request(input, init);
+            request.headers.set("cookie", cookie);
+            request.headers.set("origin", BASE);
+            return s.auth.handler(request);
+          },
+        },
+      });
+    const adminClient = clientFor(adminUser.cookie);
+    const memberClient = clientFor(member.cookie);
+
+    const me = await memberClient.permissions.me();
+    expect(me.data?.subject.role).toBe("member");
+
+    const granted = await adminClient.permissions.grant({
+      subject: member.id,
+      permission: "post:moderate",
+    });
+    expect(granted.error).toBeNull();
+    expect(granted.data?.grant.permission).toBe("post:moderate");
+
+    const check = await memberClient.permissions.check({
+      path: "post.publish",
+      data: { id: "p2", authorId: "x" },
+    });
+    expect(check.data?.allowed).toBe(true);
+
+    const forbidden = await memberClient.permissions.revoke({
+      subject: member.id,
+      permission: "post:moderate",
+    });
+    expect(forbidden.error?.status).toBe(403);
+    expect(forbidden.error?.code).toBe("PERMISSIONS_FORBIDDEN");
+
+    const list = await adminClient.permissions.list({ query: { subject: member.id } });
+    expect(list.data?.grants.map((g) => g.permission).sort()).toEqual([
+      "billing:refund",
+      "post:moderate",
+    ]);
+    const history = await memberClient.permissions.history({ query: { subject: member.id } });
+    expect(history.data?.entries.length).toBeGreaterThan(0);
+  });
+});

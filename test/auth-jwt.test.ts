@@ -57,7 +57,10 @@ describe("jwtProvider with an HS256 secret", () => {
   });
 
   test("bad signature, wrong issuer, expired, malformed, no sub → null (never a 500)", async () => {
-    const wrongKey = await hs256({ sub: "u1", iss: "test-app" }, "another-secret-another-secret-xx");
+    const wrongKey = await hs256(
+      { sub: "u1", iss: "test-app" },
+      "another-secret-another-secret-xx",
+    );
     const wrongIss = await hs256({ sub: "u1", iss: "other" });
     const expired = await new SignJWT({ sub: "u1", iss: "test-app" })
       .setProtectedHeader({ alg: "HS256" })

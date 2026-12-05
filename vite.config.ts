@@ -24,6 +24,11 @@ export default defineConfig(
       "src/entry-drizzle-pg.ts",
       "src/entry-drizzle-mysql.ts",
       "src/entry-drizzle-sqlite.ts",
+      "src/entry-auth-better-auth.ts",
+      "src/entry-auth-session.ts",
+      "src/entry-auth-jwt.ts",
+      "src/entry-better-auth.ts",
+      "src/entry-better-auth-client.ts",
     ],
     // No Elysia 2 adapter yet (phase 2a adds it with the `elysia-v2` devDependency).
     elysia2: false,

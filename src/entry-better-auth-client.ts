@@ -7,5 +7,5 @@
  * @module better-auth/client
  */
 
-export { permissionsClient, } from "./better-auth/client.ts";
+export { permissionsClient } from "./better-auth/client.ts";
 export { PERMISSIONS_ERROR_CODES } from "./better-auth/error-codes.ts";
