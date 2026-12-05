@@ -195,3 +195,16 @@ At most 3 workers at a time (machine load). Heavy jobs go through
 | 0010 | Admin panel and embed                                                                       |
 | 0011 | Ecosystem bridges; entitlements vs permissions; kit `delegatedAuthorization`                |
 | 0012 | Non-goals for 0.1                                                                           |
+| 0013 | ReBAC in 0.1: lib `policy/rebac` evaluates, the product stores tuples and serves them       |
+
+## Phase 5 — ReBAC (scope addition, ADR 0013)
+
+Waits for `@xtandard/lib/policy/rebac` (lib 0.9.0; t1r sends the branch). Then, in order:
+
+1. Relation schema in `definePermissions` (types from the lib); tuple model, keys, valibot schemas.
+2. Tuple store on every kit driver + **tuple conformance** next to the grant conformance; reader
+   for the lib's `check`; `checkRelation`, `listObjects`, `listSubjects`, `writeRelationship`,
+   `deleteRelationship`, hooks, history.
+3. HTTP routes + OpenAPI, adapters' guards (`requireRelation`), CLI (`rel write|delete|check|list`).
+4. Panel: Relationships view + ReBAC playground with the explain path; React `useRelation`.
+5. Bridges, docs (`docs/REBAC.md`, a Google-Drive-style example), examples, e2e.
