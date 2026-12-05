@@ -15,3 +15,7 @@
 - Core merged (PR #1): scaffold, catalog, engine, 10 drivers, grant + kit conformance. Local gate
   green (373 vitest / 153 live skipped, 64 bun). Lockfile lib path fixed for every checkout
   (3c5c4a7). Workers now: perm-auth, perm-server, perm-ui.
+- Lib moved to feat/policy 46a843d: catalog adapted (`definePermissions<D, Ctx>()`), engine check
+  uses `explainAsync` so `asyncRule()` works server-side (PR #2).
+- Auth merged (PR #3): contract + toKitAuth, better-auth/session/jwt providers, better-auth server +
+  client plugin, e2e against a real betterAuth(). Workers now: perm-server, perm-ui.

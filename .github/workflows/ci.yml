@@ -1,0 +1,18 @@
+name: CI
+
+# The family CI (typecheck, lint, fmt, coverage against live redis:8 / mongo /
+# postgres / mysql, test:bun, build, publint, pack dry-run) is the kit's
+# reusable workflow.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: xantiagoma/xtandard-kit/.github/workflows/ci.yml@v0.1
+    with:
+      db-name: permissions
