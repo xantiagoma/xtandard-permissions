@@ -73,17 +73,20 @@ Nothing here is reimplemented:
 
 One package, subpath exports ([ADR 0001](./ADR/0001-single-package-subpath-exports.md)):
 
-| Subpath                                           | Contents                                                                         |
-| ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `@xtandard/permissions`                           | engine, catalog, data model and schemas, errors, storage / hook / auth contracts |
-| `/catalog`                                        | `definePermissions`, `fromAuthorization` — depends only on the rules engine      |
-| `/storage/*`, `/drizzle/*`                        | storage drivers and Drizzle table helpers ([Storage](./STORAGE.md))              |
-| `/auth/better-auth`, `/auth/session`, `/auth/jwt` | auth providers ([Auth](./AUTH.md))                                               |
-| `/better-auth`, `/better-auth/client`             | the better-auth server and client plugins ([Auth](./AUTH.md#better-auth))        |
-| `/bridges/audit`, `/bridges/webhooks`             | `@xtandard/audit` and `@xtandard/webhooks` bridges ([Ecosystem](./ECOSYSTEM.md)) |
-| `/hooks/log`                                      | a logging hook ([Hooks](./HOOKS.md))                                             |
-| `/testing`                                        | an in-memory engine with a test clock ([Testing](./TESTING.md))                  |
+| Subpath                                                     | Contents                                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `@xtandard/permissions`                                     | engine, catalog, data model and schemas, errors, storage / hook / auth contracts      |
+| `/catalog`                                                  | `definePermissions`, `fromAuthorization` — depends only on the rules engine           |
+| `/storage/*`, `/drizzle/*`                                  | storage drivers and Drizzle table helpers ([Storage](./STORAGE.md))                   |
+| `/auth/better-auth`, `/auth/session`, `/auth/jwt`           | auth providers ([Auth](./AUTH.md))                                                    |
+| `/better-auth`, `/better-auth/client`                       | the better-auth server and client plugins ([Auth](./AUTH.md#better-auth))             |
+| `/bridges/audit`, `/bridges/webhooks`                       | `@xtandard/audit` and `@xtandard/webhooks` bridges ([Ecosystem](./ECOSYSTEM.md))      |
+| `/hooks/log`                                                | a logging hook ([Hooks](./HOOKS.md))                                                  |
+| `/bun`, `/elysia`, `/elysia2`, `/express`, `/hono`, `/next` | the panel + `requirePermission` guards ([HTTP API](./HTTP_API.md#framework-adapters)) |
+| `/auth/{none,basic,delegated}`, `/authorization/*`          | panel auth and authorization ([Authorization](./AUTHORIZATION.md))                    |
+| `/react`, `/react/embed`, `/react/styles.css`               | hooks + `<Can>` ([React](./REACT.md)); the embedded admin panel ([UI](./UI.md))       |
+| `/ui/*`                                                     | the built admin SPA the adapters serve                                                |
+| `/testing`                                                  | an in-memory engine with a test clock ([Testing](./TESTING.md))                       |
 
-Landing with the server and UI phases: the HTTP API and adapters (`/bun`, `/elysia`, `/hono`,
-`/express`, `/next`), `/authorization/*`, the CLI, `/react` and `/react/embed`
-([HTTP API](./HTTP_API.md), [UI](./UI.md), [React](./REACT.md)).
+The `xtandard-permissions` CLI and the Docker image (`apps/standalone`) run the same handler
+([Deployment](./DEPLOYMENT.md)).

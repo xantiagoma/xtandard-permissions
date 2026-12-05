@@ -1,58 +1,190 @@
 # HTTP API
 
-> **Draft — lands with the server (phase 2a).** This page follows
-> [ADR 0008](./ADR/0008-http-api.md); routes, options and the adapter exports are finalized when the
-> server merges. Until then, the HTTP surface that ships is the
-> [better-auth plugin](./AUTH.md#better-auth).
->
-> <!-- TODO(lead): replace with the merged route table, options and a typechecked mount example. -->
+The admin panel's API, the runtime routes your app calls for the current user, and the framework
+adapters that mount them (ADR 0008). It is the kit's panel handler around a declarative route table:
+the same table drives routing, authorization, validation and the OpenAPI document served at
+`{basePath}/api/openapi.json`. The better-auth plugin is a separate, smaller HTTP surface
+([AUTH.md](./AUTH.md#better-auth)).
 
-The panel's HTTP API is the kit's panel handler with a declarative route table; the OpenAPI document
-is generated from the same table and served at `GET /api/openapi.json`.
+## The handler
 
 ```ts
-createFetchHandler({ permissions: perms, auth, authorization, basePath, readonly });
+import { createFetchHandler } from "@xtandard/permissions";
+import { betterAuthProvider } from "@xtandard/permissions/auth/better-auth";
+
+// Your auth library decides who is calling; the catalog's managerRoles decide who manages.
+const panel = createFetchHandler({
+  permissions: perms,
+  provider: betterAuthProvider(auth, { mapRole: { user: "member" } }),
+  basePath: "/permissions",
+});
+Bun.serve({ port: 3000, fetch: panel.fetch });
 ```
 
-`auth` and `authorization` are the kit's providers — build both from your auth library with
-[`toKitAuth(provider, perms)`](./AUTH.md#using-a-provider-with-the-panel-and-router).
+`createFetchHandler` returns `{ fetch, engine, openapi(), close() }`. Every adapter wraps it, the
+CLI's `serve` runs it and so does the Docker image.
 
-## Routes (planned)
+| Option                           | Default            | What                                                                                                           |
+| -------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `permissions`                    | built from options | The engine. Or pass `catalog` + `storage` (and any `createPermissions` option) to build one.                   |
+| `basePath`                       | `""`               | Mount prefix, e.g. `"/permissions"`.                                                                           |
+| `provider` + `providerOptions`   | —                  | A `PermissionsAuthProvider`, adapted with [`toKitAuth`](./AUTH.md#using-a-provider-with-the-panel-and-router). |
+| `auth` + `authorization`         | from `provider`    | Any kit providers (they win over `provider`), e.g. `basicAuth` + `rolesAuthorization`.                         |
+| `readonly`                       | the engine's       | Refuse grants and role changes with `423`.                                                                     |
+| `checkContext(request, subject)` | —                  | The rules' `ctx` for `POST /api/me/check` (never taken from the body).                                         |
+| `cors`                           | off                | Answer preflights and decorate responses (a cross-origin embed).                                               |
+| `title`, `logoUrl`, `uiDir`      | —                  | The SPA's title and logo; where the built UI is served from.                                                   |
 
-| Method + path                             | Action          | What                                                             |
-| ----------------------------------------- | --------------- | ---------------------------------------------------------------- |
-| `GET /healthcheck`                        | —               | `{ ok: true }` for probes                                        |
-| `GET /api/openapi.json`                   | —               | the OpenAPI document                                             |
-| `GET /api/catalog`                        | `catalog:read`  | roles (ordered, labelled), assignable permissions, manager roles |
-| `GET /api/subjects`                       | `subjects:read` | known subjects with their stored role and grant count            |
-| `GET /api/subjects/:id`                   | `subjects:read` | one subject: record, effective role, grants                      |
-| `PUT /api/subjects/:id`                   | `roles:write`   | set or clear the stored role, display fields                     |
-| `GET /api/grants`                         | `grants:read`   | grants by subject and / or permission                            |
-| `POST /api/grants`                        | `grants:write`  | grant (reason, optional expiry); idempotent                      |
-| `DELETE /api/grants/:subject/:permission` | `grants:write`  | revoke; idempotent                                               |
-| `GET /api/history`                        | `history:read`  | grant / revoke / role history, newest first, paginated           |
-| `POST /api/check`                         | `check:run`     | the check playground: subject (or role) + path + data → decision |
-| `GET /api/me`                             | (a subject)     | the caller's snapshot                                            |
-| `POST /api/me/check`                      | (a subject)     | the caller's own check                                           |
+Auth plugs in three ways:
 
-The runtime routes (`/api/me`, `/api/me/check`) need only an authenticated subject and never reach the
-authorization provider.
+```ts
+import { basicAuth, hashPassword } from "@xtandard/permissions/auth/basic";
+import { rolesAuthorization } from "@xtandard/permissions/authorization/roles";
+
+// Operator accounts (HTTP Basic) with panel roles: viewer, manager, admin.
+createFetchHandler({
+  permissions: perms,
+  basePath: "/permissions",
+  auth: basicAuth({
+    users: [{ username: "ops", passwordHash: await hashPassword("s3cret"), roles: ["manager"] }],
+  }),
+  authorization: rolesAuthorization(),
+});
+
+// Nothing: anonymous and allow-all — local development only.
+createFetchHandler({ permissions: perms });
+```
+
+Who may do what is [AUTHORIZATION.md](./AUTHORIZATION.md).
+
+## Routes
+
+Paths are relative to `basePath`. Every admin route is authorized with one action and a resource;
+the actor of every write is the authenticated principal, never a body field.
+
+| Method + path                                          | Action          | What                                                                          |
+| ------------------------------------------------------ | --------------- | ----------------------------------------------------------------------------- |
+| `GET /healthcheck`                                     | —               | `{ ok: true }` for probes                                                     |
+| `GET /api/openapi.json`                                | —               | this API as OpenAPI 3.1                                                       |
+| `GET /api/catalog`                                     | `catalog:read`  | roles (ordered, labelled), assignable permissions, every rule path            |
+| `GET /api/subjects?search=`                            | `subjects:read` | every subject with a record or a grant, sorted by id                          |
+| `GET /api/subjects/:id?includeExpired=`                | `subjects:read` | record, grants, effective role and active permissions                         |
+| `PUT /api/subjects/:id`                                | `roles:write`   | `{ role?, name?, email?, reason? }` — `role: null` clears the stored role     |
+| `GET /api/grants?subject=&permission=&includeExpired=` | `grants:read`   | grants by subject, by permission, both, or all                                |
+| `POST /api/grants`                                     | `grants:write`  | `{ subject, permission, reason?, expiresAt? }` — `201` created, `200` existed |
+| `DELETE /api/grants/:subject/:permission`              | `grants:write`  | optional `{ reason }` (or `?reason=`) — `removed: false` when absent          |
+| `GET /api/history?subject=&limit=&cursor=`             | `history:read`  | newest first; pass `nextCursor` back for older entries                        |
+| `POST /api/check`                                      | `check:run`     | the playground: `{ subject?, role?, path, data?, ctx? }` → the decision       |
+| `GET /api/me`                                          | (a session)     | the caller's [snapshot](./CHECKS.md#snapshots-client-hydration)               |
+| `POST /api/me/check`                                   | (a session)     | `{ path, data? }` → the caller's decision                                     |
+| `GET /config`                                          | (a session)     | SPA bootstrap: title, readonly, the principal and the actions it may run      |
+
+- **The playground** checks a stored subject (its stored role and grants), a bare `role` (no subject,
+  no grants), both (the role is the provider's; a stored role still wins) or neither (a guest). A
+  denial is `200` with `allowed: false`.
+- **The runtime routes** (`/api/me`, `/api/me/check`) need only an authenticated principal and never
+  reach the authorization provider. `/api/me/check` is advisory — `data` comes from the caller — so
+  enforce on the server with the engine or a guard.
 
 ## Errors
 
-Errors map to HTTP **by name** (the kit's `isNamed`), so an error class from another bundle still maps:
+Errors are JSON `{ error, code, … }`, mapped **by name** (so a class from another bundle still maps):
 
-| Error                                                           | Status                   |
-| --------------------------------------------------------------- | ------------------------ |
-| `NoSubjectError`                                                | 401                      |
-| `ForbiddenError`, `HookDeniedError` (its own `status`)          | 403                      |
-| `UnknownPermissionError`, `UnknownRoleError`, `ValidationError` | 400                      |
-| `NotFoundError`                                                 | 404                      |
-| `ReadonlyError` (a readonly panel or engine)                    | 423 (`code: "READONLY"`) |
-| `AsyncRuleError` (a programming error in a rule)                | 500                      |
+| Error                                         | Status             | `code`                                |
+| --------------------------------------------- | ------------------ | ------------------------------------- |
+| `ValidationError`, malformed JSON             | 400                | `VALIDATION`                          |
+| `UnknownPermissionError` / `UnknownRoleError` | 400                | `UNKNOWN_PERMISSION` / `UNKNOWN_ROLE` |
+| `NoSubjectError`, no session                  | 401                | `NO_SUBJECT`                          |
+| `ForbiddenError`, an action not authorized    | 403                | `FORBIDDEN`                           |
+| `HookDeniedError` (a `before` hook)           | its `status` (403) | `HOOK_DENIED`                         |
+| `NotFoundError`                               | 404                | `NOT_FOUND`                           |
+| `ReadonlyError`, a write on a readonly panel  | 423                | `READONLY`                            |
+| `AsyncRuleError` (a bug in a rule)            | 500                | `ASYNC_RULE`                          |
 
-## Adapters (planned)
+## Framework adapters
 
-`@xtandard/permissions/{bun,elysia,elysia2,hono,express,next}` export `permissionsPanel(...)` (the
-panel mounted for that framework) and a `requirePermission(path, data?)` guard, like the siblings'
-adapters.
+`@xtandard/permissions/{bun,elysia,elysia2,express,hono,next}` each export `permissionsPanel(options)`
+(the handler mounted the framework's way; same options as above) and a `requirePermission` guard
+for your own routes. The guard resolves the subject (your `subject(ctx)` resolver, or a `provider`),
+decides the path with the engine (awaiting `asyncRule`s), and answers denials as JSON: **401**
+`NO_SUBJECT` for a guest, **403** `FORBIDDEN` otherwise, with the decision. Allowed, it hands the
+decision on. Options: `subject` or `provider`, `data(ctx)` (what the rule reads), `ctx(ctx)` (the
+rules' context), `onDenied(denial, ctx)` (a redirect, an HTML page).
+
+```ts
+// Hono
+app.route(
+  "/permissions",
+  hono.permissionsPanel({ permissions: perms, provider, basePath: "/permissions" }),
+);
+app.post("/refunds", hono.requirePermission(perms, "billing.refund", { provider }), (c) =>
+  c.json({ ok: true, reason: c.var.permission.reason }),
+);
+
+// Express (mount the panel before body parsers)
+app.use(
+  "/permissions",
+  express.permissionsPanel({ permissions: perms, provider, basePath: "/permissions" }),
+);
+app.post(
+  "/refunds",
+  express.requirePermission(perms, "billing.refund", { provider }),
+  (req, res) => {
+    res.json({ ok: true }); // req.permission / res.locals.permission hold the decision
+  },
+);
+
+// Elysia 1.x (Elysia 2.x: @xtandard/permissions/elysia2)
+new Elysia()
+  .mount(
+    "/permissions",
+    elysia.permissionsPanel({ permissions: perms, provider, basePath: "/permissions" }),
+  )
+  .post("/refunds", () => ({ ok: true }), {
+    beforeHandle: elysia.requirePermission(perms, "billing.refund", { provider }),
+  });
+
+// Bun
+const panel = bun.permissionsPanel({ permissions: perms, provider, basePath: "/permissions" });
+const canPublish = bun.requirePermission(perms, "post.publish", {
+  provider,
+  data: async (request) => loadPost(new URL(request.url).searchParams.get("id")!),
+});
+Bun.serve({
+  routes: {
+    "/permissions/*": panel.fetch,
+    "/api/publish": canPublish(async (request, decision) =>
+      Response.json({ reason: decision.reason }),
+    ),
+  },
+});
+```
+
+| Adapter   | Panel                                                                                           | Guard                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `bun`     | `panel.fetch` for `Bun.serve`                                                                   | `requirePermission(…)(handler)` → `(request, decision)`                                        |
+| `hono`    | a `Hono` sub-app for `app.route`                                                                | middleware; `c.var.permission`                                                                 |
+| `express` | an Express handler for `app.use`                                                                | middleware; `req.permission`, `res.locals.permission`                                          |
+| `elysia`  | a handler for `.mount`; `permissionsElysia({ prefix, … })` declares every route for Eden treaty | `beforeHandle`; `ctx.permission`                                                               |
+| `elysia2` | the same for Elysia 2.x                                                                         | the same                                                                                       |
+| `next`    | `toNextHandler(panel)` → route exports                                                          | `withPermission(handler, { engine, path, … })`; `permissionsFromHeaders` for server components |
+
+Next.js (App Router):
+
+```ts
+// lib/permissions.ts
+export const panel = permissionsPanel({ permissions: perms, provider, basePath: "/permissions" });
+
+// app/permissions/[[...path]]/route.ts
+export const { GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS } = toNextHandler(panel);
+
+// app/api/refund/route.ts
+export const POST = withPermission(async () => Response.json({ ok: true }), {
+  engine: perms,
+  path: "billing.refund",
+  provider,
+});
+```
+
+Server components use `permissionsFromHeaders` ([REACT.md](./REACT.md#nextjs-helpers)). The guards'
+type parameter checks `path` against your catalog.

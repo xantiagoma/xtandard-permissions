@@ -14,113 +14,10 @@ icons, light / dark / system themes, toasts).
 
 ![Subjects](./assets/screenshots/ui-subjects-light.png)
 
-## React hooks (ADR 0009)
+## React hooks
 
-The catalog is code, and its rules are synchronous, so the browser can run the **same** rules the
-server runs. The provider holds a **snapshot** — `{ subject: { id, role }, permissions }`, the
-subject's effective role and active assignable grants — and rebuilds the subject's `Ability` from
-it with the catalog's `createAbility`. Every `useCan` / `<Can>` is then a local, synchronous call:
-no request per check.
-
-```tsx
-import { Can, PermissionsProvider, useCan } from "@xtandard/permissions/react";
-import { permissions } from "./permissions.ts"; // definePermissions(...), shared with the server
-
-function App() {
-  return (
-    // Loads GET /permissions/api/me (the caller's snapshot) once.
-    <PermissionsProvider catalog={permissions} baseUrl="/permissions">
-      <PostActions post={post} />
-    </PermissionsProvider>
-  );
-}
-
-function PostActions({ post }: { post: Post }) {
-  const canDelete = useCan("post.delete", post);
-  return (
-    <>
-      <Can path="post.publish" data={post} fallback={<span>Waiting for review</span>}>
-        <PublishButton post={post} />
-      </Can>
-      <button disabled={!canDelete}>Delete</button>
-    </>
-  );
-}
-```
-
-| API                                      | What it does                                                                                                                                                                                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<PermissionsProvider>`                  | `catalog` plus one source: `snapshot` (SSR, `null` = guest), `fetchSnapshot()`, or `baseUrl` (`GET {baseUrl}/api/me`). Optional `subject` facts (`name`, `email`, `attributes`) and `ctx` for rules that read them; `refreshInterval`; `onError` |
-| `useCan(path, data?)`                    | `true` when allowed. Denies while the snapshot loads, for an unknown path and when the rule throws                                                                                                                                               |
-| `<Can path data fallback loading>`       | `children` when allowed, `fallback` otherwise; a function child gets the decision: `{(ok) => <Button disabled={!ok} />}`                                                                                                                         |
-| `useAbility()`                           | the rebuilt lib `Ability` (`can`, `explain`, `role`, `permissions`), `null` while loading                                                                                                                                                        |
-| `useExplain(path, data?)`                | the lib's `explain()`: role, permissions seen, and whether a constant, a predicate, a throwing predicate or a missing rule decided                                                                                                               |
-| `usePermissions()`                       | `{ snapshot, ability, loading, error, refresh(), setSnapshot() }`                                                                                                                                                                                |
-| `createPermissionsReact<typeof cat>()`   | the same hooks typed by the catalog: paths checked against the permix definition, `data` typed per path                                                                                                                                          |
-| `abilityFromSnapshot(catalog, snapshot)` | the same rebuild outside React (a worker, a test)                                                                                                                                                                                                |
-
-```ts
-// Typed once, used everywhere:
-export const { PermissionsProvider, useCan, Can } = createPermissionsReact<typeof permissions>();
-useCan("post.publish", post); // ✓ path and data checked
-useCan("post.nope"); //          ✗ type error
-```
-
-**Client-side gates are UX, not security.** Anyone can edit a snapshot in devtools. The server
-check (`perms.check()`, the adapters' `requirePermission` guards) is the authority. Rules wrapped
-in the lib's `asyncRule()` only run on the server (`checkAsync`); the client denies them.
-
-### SSR and Next.js
-
-Produce the snapshot on the server with `perms.snapshot(subject)` and pass it down; the client
-renders the right gates on the first paint and makes no request.
-
-```tsx
-// app/layout.tsx (a server component)
-import { perms } from "@/lib/permissions-server"; // createPermissions({ catalog, storage })
-import { auth } from "@/lib/auth";
-import { Providers } from "./providers";
-
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth(); // your auth library
-  const snapshot = await perms.snapshot(
-    session ? { id: session.user.id, role: session.user.role } : null, // null → guest
-  );
-  return (
-    <html lang="en">
-      <body>
-        <Providers snapshot={snapshot}>{children}</Providers>
-      </body>
-    </html>
-  );
-}
-```
-
-```tsx
-// app/providers.tsx
-"use client";
-import { PermissionsProvider, type PermissionsSnapshot } from "@xtandard/permissions/react";
-import { permissions } from "@/lib/permissions"; // the catalog: safe to import in the browser
-
-export function Providers({
-  snapshot,
-  children,
-}: {
-  snapshot: PermissionsSnapshot;
-  children: React.ReactNode;
-}) {
-  // `baseUrl` lets refresh() reload from the panel's GET /api/me after a grant.
-  return (
-    <PermissionsProvider catalog={permissions} snapshot={snapshot} baseUrl="/permissions">
-      {children}
-    </PermissionsProvider>
-  );
-}
-```
-
-A new `snapshot` prop (a navigation re-rendering the layout) replaces the provider's state. The
-catalog module must stay importable in the browser: it depends only on `@xtandard/lib/policy`;
-keep storage and server code in another module.
+Gating your own product's UI with `useCan` / `<Can>` — the provider, typed hooks, SSR and Next.js —
+is on its own page: [REACT.md](./REACT.md).
 
 ## The bundled SPA (ADR 0010)
 
@@ -134,6 +31,10 @@ API ([ADR 0008](./ADR/0008-http-api.md), `GET {basePath}/api/openapi.json`).
 | Catalog  | the roles least → most privileged with labels and guest / default / manager badges, the assignable permissions with descriptions, and every rule path. Read-only: the catalog is code                                                                                                                            |
 | Check    | the playground: a subject, a bare role or a guest, a path picked from the catalog (or typed), JSON data → allowed / denied, the reason (`role-rule`, `denied-by-rule`, `rule-threw`, `unknown-path`, `grant`), the role, what decided (constant / predicate / threw / missing) and the permissions the rules saw |
 | History  | every grant, revoke and role change (who, why, expiry, previous → new role), newest first with "Load older", filterable by subject                                                                                                                                                                               |
+
+Who may open which view is the panel's authorization: a `provider` (the catalog's `managerRoles`
+may manage, and read by default) or operator accounts with `rolesAuthorization` — see
+[AUTHORIZATION.md](./AUTHORIZATION.md).
 
 `GET /config` reports the principal and the actions it may run (`allowed`); the SPA hides the tabs
 and the write controls the principal can't use. `readonly: true` on the panel hides every write
@@ -163,6 +64,12 @@ import "@xtandard/permissions/react/styles.css";
 `react` and `react-dom` are peers; everything else is bundled. The stylesheet is scoped under
 `.xtandard-permissions` (`xtandard-kit scope-embed-css`), so it never restyles the host; dialogs
 and popovers portal inside the wrapper and take its theme.
+
+## Brand
+
+The header shows the transparent key-bit symbol, recoloured per theme like `symbol-dark.svg` /
+`symbol-light.svg`, and the browser tab uses `favicon.svg` from [`docs/assets/`](./assets/); pass
+`logoUrl` to the panel or the embed to show your own. See [BRAND.md](./BRAND.md).
 
 ## Developing
 

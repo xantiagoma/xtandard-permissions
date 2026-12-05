@@ -49,9 +49,6 @@ them — a map (`{ user: "member", "org:admin": "admin" }`; unmapped roles pass 
 
 ### Using a provider with the panel and router
 
-> The admin panel and the HTTP router land with the server (phase 2a; see
-> [HTTP_API.md](./HTTP_API.md)). `toKitAuth` ships now.
-
 `toKitAuth(provider, perms)` adapts a provider to the kit's `AuthProvider` + `AuthorizationProvider`,
 which `createFetchHandler`, the adapters and the panel take unchanged:
 
@@ -60,7 +57,13 @@ import { betterAuthProvider, toKitAuth } from "@xtandard/permissions/auth/better
 
 const { auth, authorization } = toKitAuth(betterAuthProvider(betterAuthInstance), perms);
 createFetchHandler({ permissions: perms, auth, authorization });
+
+// The same, done by the handler: pass the provider (and toKitAuth's options).
+createFetchHandler({ permissions: perms, provider: betterAuthProvider(betterAuthInstance) });
 ```
+
+The framework guards take the provider too: `requirePermission(perms, "billing.refund", { provider })`
+([HTTP_API.md](./HTTP_API.md#framework-adapters)).
 
 - The principal is `{ id, name, email, roles: [effectiveRole], metadata: { subject } }`.
 - Mutating panel actions (`grants:write`, `roles:write`) need `canManage`. Read actions (catalog,

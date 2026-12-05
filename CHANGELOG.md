@@ -33,12 +33,26 @@ The first release: an embeddable permissions service as a library, built on
 - **bridges:** `bridges/audit` (`auditHooks`) and `bridges/webhooks` (`webhooksHooks`,
   `PERMISSIONS_EVENT_TYPES`) publish `permissions.granted`, `permissions.revoked` and
   `permissions.role_changed` to `@xtandard/audit` and `@xtandard/webhooks`, with structural types.
+- **server:** `createFetchHandler()` — the admin API and the runtime routes (`/api/me`,
+  `/api/me/check`) on the kit's router, with an OpenAPI 3.1 document, typed errors mapped by name,
+  `readonly` (423) and CORS; auth through a `provider`, kit `auth` / `authorization`, or none.
+- **adapters:** Bun, Elysia 1 / 2, Express, Hono and Next.js — `permissionsPanel()` and
+  `requirePermission` guards; Next.js `withPermission` and `permissionsFromHeaders`.
+- **authorization:** `none`, `roles` (viewer / manager / admin), `delegated`, and
+  `permissionsAuthorization()` to authorize other xtandard panels with this catalog; `auth/none`,
+  `auth/basic`, `auth/delegated`.
+- **cli:** `xtandard-permissions serve | check | grant | revoke | list | history | catalog`; a Docker
+  image (`apps/standalone`).
+- **ui:** the admin SPA (subjects, subject detail, catalog, check playground, history) on the kit's
+  UI shell, and `react/embed` (`<PermissionsDashboard>`).
+- **react:** `PermissionsProvider` hydrated from a snapshot, `useCan`, `<Can>`, `useAbility`,
+  `useExplain`, `createPermissionsReact()`, `abilityFromSnapshot()`.
 - **testing:** `createTestPermissions()` with a controllable clock.
 
 ### 📖 Documentation
 
-- README, guides (getting started, catalog, checks, storage, auth, hooks, ecosystem, architecture,
-  testing, releases, brand), ADRs 0001–0012, and the documentation site with a TypeDoc API reference.
+- README, guides (getting started, catalog, checks, storage, auth, authorization, hooks, ecosystem,
+  HTTP API, UI, React, deployment, architecture, testing, releases, brand), ADRs 0001–0012, and the documentation site with a TypeDoc API reference.
   Every code sample compiles (`examples/docs-snippets/`).
 
 ### 🏡 Chore

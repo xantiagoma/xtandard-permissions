@@ -232,40 +232,85 @@ so it works with every better-auth database adapter). → [Auth: better-auth](./
 
 ## React
 
-_Lands with the UI phase._ `@xtandard/permissions/react`: `PermissionsProvider` hydrated from a
-server snapshot (`perms.snapshot(subject)`), `useCan`, `useAbility` and `<Can>`. The browser rebuilds
-the same ability from the shared catalog and checks locally — the server check stays the authority.
-→ [React](./docs/REACT.md)
+```tsx
+import { Can, PermissionsProvider, useCan } from "@xtandard/permissions/react";
+
+<PermissionsProvider catalog={permissions} snapshot={snapshot /* perms.snapshot(subject) */}>
+  <Can path="post.publish" data={post} fallback={<span>Waiting for review</span>}>
+    <PublishButton post={post} />
+  </Can>
+</PermissionsProvider>;
+```
+
+The browser rebuilds the subject's ability from a small snapshot and the **same** catalog, so every
+`useCan` / `<Can>` is a local, synchronous call — no request per check. Hydrate it from SSR
+(`perms.snapshot(subject)`, or `permissionsFromHeaders` in Next.js server components), from the
+panel's `GET /api/me`, or from better-auth. `createPermissionsReact<typeof permissions>()` types every
+path and its data. Client gates are UX; the server check stays the authority. → [React](./docs/REACT.md)
 
 ## Admin panel
 
-_Lands with the server and UI phases._ The family's admin shell: subjects with their effective role and
-grants, grant (with a reason and an expiry) and revoke, the catalog, a check playground that shows the
-full explanation, and the history. Mounted by an adapter (`bun`, `elysia`, `hono`, `express`, `next`)
-or embedded as a React component. → [UI](./docs/UI.md) · [HTTP API](./docs/HTTP_API.md) ·
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xantiagoma/xtandard-permissions/main/docs/assets/screenshots/ui-subject-dark.png" />
+  <img src="https://raw.githubusercontent.com/xantiagoma/xtandard-permissions/main/docs/assets/screenshots/ui-subject-light.png" alt="Admin panel, subject detail: effective role, grants with who granted them, when, why and until when, and recent history" width="800" />
+</picture>
+
+Subjects with their effective role and grants; grant (with a reason and an optional expiry), revoke
+and change roles; the catalog; a **check playground** that shows the full explanation; and the
+history. Mount it with one line per framework, guard your own routes with the same engine:
+
+```ts
+import { permissionsPanel, requirePermission } from "@xtandard/permissions/hono";
+
+app.route(
+  "/permissions",
+  permissionsPanel({ permissions: perms, provider, basePath: "/permissions" }),
+);
+app.post("/refunds", requirePermission(perms, "billing.refund", { provider }), (c) =>
+  c.json({ ok: true }),
+);
+```
+
+Adapters for Bun, Elysia (1 and 2), Express, Hono and Next.js; the panel as a React component with
+`@xtandard/permissions/react/embed`. With `provider`, your auth library says who is calling and the
+catalog's `managerRoles` say who may manage; operator accounts (`basicAuth` + `rolesAuthorization`)
+work too. → [UI](./docs/UI.md) · [HTTP API](./docs/HTTP_API.md) ·
 [Authorization](./docs/AUTHORIZATION.md)
 
 ## CLI and Docker
 
-_Lands with the server phase._ `xtandard-permissions serve` runs the panel standalone; `check`,
-`grant`, `revoke`, `list` and `catalog` work on the same storage from a terminal or CI; the Docker
-image serves the panel with your catalog mounted. → [Deployment](./docs/DEPLOYMENT.md)
+```sh
+npx @xtandard/permissions serve --catalog ./src/permissions.ts --port 3006   # the panel, no Docker
+xtandard-permissions grant --catalog ./permissions.ts --subject user_42 \
+  --permission billing:refund --expires-at 2026-12-31T00:00:00Z --reason "ticket #123"
+xtandard-permissions check --catalog ./permissions.ts --subject user_42 --path billing.refund  # exit 2 when denied
+
+docker build -f apps/standalone/Dockerfile -t xtandard-permissions .
+docker run -p 3000:3000 -v $PWD/permissions.ts:/app/permissions.ts \
+  -e PERMISSIONS_CATALOG=/app/permissions.ts -e STORAGE_DRIVER=postgres -e DATABASE_URL=postgres://… \
+  -e AUTH_MODE=basic -e AUTH_PASSWORD_HASH='<scrypt hash>' xtandard-permissions
+```
+
+`serve`, `check`, `grant`, `revoke`, `list`, `history` and `catalog` work on the same storage as your
+app; the image serves the panel and the HTTP API with your catalog mounted. → [Deployment](./docs/DEPLOYMENT.md)
 
 ## Subpath exports
 
-| Import                                                      | What                                                              |
-| ----------------------------------------------------------- | ----------------------------------------------------------------- |
-| `@xtandard/permissions`                                     | `createPermissions`, the catalog DSL, schemas, errors, contracts  |
-| `@xtandard/permissions/catalog`                             | `definePermissions`, `fromAuthorization` (browser- and edge-safe) |
-| `@xtandard/permissions/storage/*` · `/drizzle/*`            | storage drivers and Drizzle tables                                |
-| `@xtandard/permissions/auth/{better-auth,session,jwt}`      | auth providers                                                    |
-| `@xtandard/permissions/better-auth` · `/better-auth/client` | the better-auth server and client plugins                         |
-| `@xtandard/permissions/bridges/audit` · `/bridges/webhooks` | `@xtandard/audit` and `@xtandard/webhooks` bridges                |
-| `@xtandard/permissions/hooks/log`                           | a logging hook                                                    |
-| `@xtandard/permissions/testing`                             | an in-memory engine with a test clock                             |
+| Import                                                                   | What                                                              |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `@xtandard/permissions`                                                  | `createPermissions`, the catalog DSL, schemas, errors, contracts  |
+| `@xtandard/permissions/catalog`                                          | `definePermissions`, `fromAuthorization` (browser- and edge-safe) |
+| `@xtandard/permissions/storage/*` · `/drizzle/*`                         | storage drivers and Drizzle tables                                |
+| `@xtandard/permissions/auth/{better-auth,session,jwt}`                   | auth providers                                                    |
+| `@xtandard/permissions/better-auth` · `/better-auth/client`              | the better-auth server and client plugins                         |
+| `@xtandard/permissions/bridges/audit` · `/bridges/webhooks`              | `@xtandard/audit` and `@xtandard/webhooks` bridges                |
+| `@xtandard/permissions/hooks/log`                                        | a logging hook                                                    |
+| `@xtandard/permissions/{bun,elysia,elysia2,express,hono,next}`           | the admin panel + `requirePermission` guards                      |
+| `@xtandard/permissions/auth/{none,basic,delegated}` · `/authorization/*` | panel auth and authorization, `permissionsAuthorization`          |
+| `@xtandard/permissions/react` · `/react/embed`                           | hooks + `<Can>`; the embedded admin panel                         |
+| `@xtandard/permissions/testing`                                          | an in-memory engine with a test clock                             |
 
-Landing with the server and UI phases: the framework adapters, `/authorization/*`, `/react`,
-`/react/embed` and the CLI.
+The `xtandard-permissions` bin is the CLI.
 
 ## Documentation
 

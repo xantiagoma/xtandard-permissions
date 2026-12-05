@@ -36,8 +36,7 @@ jobs (full suites, builds, `docs:build`) through `/Users/santi/Projects/xtandard
   `REDIS_URL` / `MONGO_URL` / `POSTGRES_URL` / `MYSQL_URL` are unset.
 - Docs: `README.md` and `docs/*.md` are the source of truth (GitHub and npm render them). Every code
   sample that can compile lives in `examples/docs-snippets/` and is typechecked by the `typecheck`
-  script; change the snippet and the doc together. Pages for unmerged phases carry a "Draft — lands
-  with …" banner.
+  script; change the snippet and the doc together.
 - Site: `site/` is Astro Starlight via `@xtandard/kit/site` (`site/manifest.ts` maps the Markdown to
   pages; renaming an H2 that a manifest entry splits on needs the entry updated), plus a TypeDoc API
   reference with one module per `exports` entry. `bun run docs:build` must pass (broken links fail
