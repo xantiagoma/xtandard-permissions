@@ -1,0 +1,7 @@
+/*
+ * The admin shell's stylesheet. Tailwind, the tokens (light + dark) and the
+ * base layer are `@xtandard/kit/ui`'s; it replaces `@import "tailwindcss"`
+ * (never import Tailwind twice). permissions keeps the kit's default accent,
+ * so there are no brand overrides here.
+ */
+@import "@xtandard/kit/ui/styles.css";
