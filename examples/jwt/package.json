@@ -1,0 +1,13 @@
+{
+  "name": "example-jwt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "demo": "bun run src/demo.ts"
+  },
+  "dependencies": {
+    "@xtandard/permissions": "file:../..",
+    "jose": "^6.2.3"
+  }
+}

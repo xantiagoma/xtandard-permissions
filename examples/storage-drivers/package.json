@@ -1,0 +1,14 @@
+{
+  "name": "example-storage-drivers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "bun run src/demo.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.0",
+    "@libsql/client": "0.15.15",
+    "@xtandard/permissions": "file:../..",
+    "unstorage": "^1.13.0"
+  }
+}
