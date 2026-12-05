@@ -9,6 +9,7 @@ import { createAuthClient } from "better-auth/client";
 import { admin } from "better-auth/plugins";
 import { beforeAll, describe, expect, test } from "vitest";
 import { betterAuthProvider } from "../src/auth-provider/better-auth.ts";
+import { externalRoles } from "../src/auth-provider/contract.ts";
 import { toKitAuth } from "../src/auth-provider/kit.ts";
 import { permissionsClient } from "../src/better-auth/client.ts";
 import { permissions } from "../src/better-auth/server.ts";
@@ -410,5 +411,53 @@ describe("better-auth: external roles (ADR 0014)", () => {
       allowed: true,
       roleSource: "provider",
     });
+  });
+
+  test("the documented cycle: externalRoles(betterAuthProvider(() => auth)) before betterAuth({ plugins: [permissions({ engine })] })", async () => {
+    // Engine first: the auth instance doesn't exist yet, so the provider takes a getter.
+    const provider = betterAuthProvider(() => auth, { mapRole: { user: "member" } });
+    const { perms } = createTestPermissions({ catalog, ...externalRoles(provider) });
+    const auth = betterAuth({
+      baseURL: BASE,
+      secret: "a-test-secret-for-better-auth-at-least-32-chars",
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+      emailAndPassword: { enabled: true },
+      plugins: [admin(), permissions({ engine: perms, mapRole: { user: "member" } })],
+      telemetry: { enabled: false },
+    });
+    const boss = await signUp(auth as never, "boss@example.com", "Boss");
+    const ana = await signUp(auth as never, "ana@example.com", "Ana");
+    await (await auth.$context).internalAdapter.updateUser(boss.id, { role: "admin" });
+
+    // Checks by id resolve the provider role through the lazily resolved auth.
+    expect(await perms.check(boss.id, "post.delete")).toMatchObject({
+      allowed: true,
+      role: "admin",
+      roleSource: "provider",
+    });
+    expect(await perms.check(ana.id, "post.delete")).toMatchObject({
+      allowed: false,
+      role: "member",
+      roleSource: "provider",
+    });
+    // The plugin's own endpoints (session) and the panel (provider) agree.
+    const me = (await (await call(auth as never, "/permissions/me", boss.cookie)).json()) as {
+      snapshot: { subject: { role: string } };
+    };
+    expect(me.snapshot.subject.role).toBe("admin");
+    const panel = createFetchHandler({ permissions: perms, provider, uiDir: "/no/such/ui" });
+    const detail = await panel.fetch(
+      new Request(`${BASE}/api/subjects/${ana.id}`, { headers: { cookie: boss.cookie } }),
+    );
+    expect(await detail.json()).toMatchObject({ effectiveRole: "member", roleSource: "provider" });
+    await expect(perms.setRole({ subject: ana.id, role: "admin" })).rejects.toThrow(
+      /managed by the auth provider/,
+    );
+  });
+
+  test("a getter used before auth exists fails with a clear error", async () => {
+    let auth: Parameters<typeof betterAuthProvider>[0] | undefined;
+    const provider = betterAuthProvider(() => auth as never);
+    await expect(provider.lookupSubject("u1")).rejects.toThrow(/no betterAuth\(\) instance yet/);
   });
 });

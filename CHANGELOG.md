@@ -3,6 +3,22 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.2.1
+
+### 🩹 Fixes
+
+- **auth:** `betterAuthProvider` accepts a getter, `betterAuthProvider(() => auth)`, resolved only
+  when a request or a lookup runs. The documented `externalRoles(betterAuthProvider(auth))` could
+  not be used in the usual better-auth setup, where `auth` is built after the engine (the
+  `permissions({ engine })` server plugin and `customSession` need it): engine ↔ auth was a cycle.
+  Passing the instance still works. A getter called before `auth` exists throws a clear error.
+
+### Migration
+
+- If you wrote your own `lookupSubject` (reading the user table) to break the cycle, replace it with
+  `...externalRoles(betterAuthProvider(() => auth, { mapRole }))`; see AUTH.md, "better-auth: the
+  engine comes first".
+
 ## v0.2.0
 
 Roles can be owned by the auth provider (ADR 0014). Backwards compatible for engine callers

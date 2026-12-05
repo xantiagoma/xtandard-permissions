@@ -154,6 +154,14 @@ export async function betterAuthLookup(
 }
 
 /**
+ * A `betterAuth()` instance, or a getter for one. Pass a getter when the instance is built **after**
+ * the engine, which is the usual setup: `betterAuth({ plugins: [permissions({ engine })] })` needs
+ * the engine, and the engine's `externalRoles(betterAuthProvider(...))` needs `auth`. The getter is
+ * called only when a request or a lookup runs, by which time `auth` exists.
+ */
+export type BetterAuthSource = BetterAuthLike | (() => BetterAuthLike);
+
+/**
  * A {@link PermissionsAuthProvider} over a `betterAuth()` instance, with `lookupSubject` (ADR 0014).
  *
  * @example
@@ -163,19 +171,45 @@ export async function betterAuthLookup(
  * const provider = betterAuthProvider(auth, { mapRole: { user: "member" } });
  * const { auth: kitAuth, authorization } = toKitAuth(provider, perms);
  * ```
+ *
+ * @example Engine first, `auth` later (the better-auth plugin needs the engine)
+ * ```ts
+ * const perms = createPermissions({
+ *   catalog,
+ *   storage,
+ *   ...externalRoles(betterAuthProvider(() => auth)),
+ * });
+ * export const auth = betterAuth({ plugins: [permissions({ engine: perms })] });
+ * ```
  */
 export function betterAuthProvider(
-  auth: BetterAuthLike,
+  source: BetterAuthSource,
   options: BetterAuthProviderOptions = {},
 ): BetterAuthPermissionsProvider {
-  assertRoleSource(auth, options);
+  let checked = false;
+  const resolve = (): BetterAuthLike => {
+    const auth = typeof source === "function" ? source() : source;
+    if (!auth || typeof auth !== "object" || !auth.api) {
+      throw new Error(
+        "betterAuthProvider: the auth getter returned no betterAuth() instance yet (call it only after `auth` is created)",
+      );
+    }
+    if (!checked) {
+      assertRoleSource(auth, options);
+      checked = true;
+    }
+    return auth;
+  };
+  // An instance passed directly is validated now, as before; a getter is validated on first use.
+  if (typeof source !== "function") resolve();
   const provider: BetterAuthPermissionsProvider = {
     async getSubject(request) {
+      const auth = resolve();
       const session = asBetterAuthSession(await auth.api.getSession({ headers: request.headers }));
       if (!session) return null;
       return betterAuthIdentity(auth, session, request.headers, options);
     },
-    lookupSubject: (id) => betterAuthLookup(auth, id, options),
+    lookupSubject: async (id) => betterAuthLookup(resolve(), id, options),
   };
   if (options.canManage) provider.canManage = options.canManage;
   return provider;

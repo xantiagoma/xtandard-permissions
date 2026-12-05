@@ -12,7 +12,7 @@
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin } from "better-auth/plugins";
-import { createPermissions, type PermissionsStorage } from "@xtandard/permissions";
+import { createPermissions, externalRoles, type PermissionsStorage } from "@xtandard/permissions";
 import { betterAuthProvider } from "@xtandard/permissions/auth/better-auth";
 import { permissions } from "@xtandard/permissions/better-auth";
 import { permissionsPanel, requirePermission } from "@xtandard/permissions/bun";
@@ -31,12 +31,12 @@ const mapRole = { user: "member" };
 export function createApp(options: { baseURL: string; storage?: PermissionsStorage }) {
   // better-auth's admin plugin owns roles: the panel can't override them, and checks by id (the
   // panel's subject pages, `perms.check(userId, …)`) read them through the provider's lookup. The
-  // provider needs `auth`, which needs `perms`: the lookup is wired lazily.
+  // engine comes first (the plugin below needs it), so the provider takes a getter for `auth`.
+  const provider = betterAuthProvider(() => auth, { mapRole });
   const perms = createPermissions({
     catalog,
     storage: options.storage ?? createMemoryStorage(),
-    roleSource: "external",
-    lookupSubject: (id) => provider.lookupSubject(id),
+    ...externalRoles(provider),
   });
 
   // better-auth's own tables (users, sessions, accounts) in memory; grants live in `perms`'
@@ -56,8 +56,7 @@ export function createApp(options: { baseURL: string; storage?: PermissionsStora
     telemetry: { enabled: false },
   });
 
-  // The same session, for the panel and your own routes.
-  const provider = betterAuthProvider(auth, { mapRole });
+  // The same provider (and session) for the panel and your own routes.
   const panel = permissionsPanel({ permissions: perms, provider, basePath: "/permissions" });
 
   // Your posts would come from your database; the rule reads `authorId`.

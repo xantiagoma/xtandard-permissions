@@ -10,30 +10,24 @@ import { createMemoryStorage } from "@xtandard/permissions/storage/memory";
 import { permissions } from "./permissions.ts";
 
 // better-auth owns roles (admin plugin): the engine reads them, the panel can't change them.
-// The engine comes first (the server plugin takes it), so the lookup is wired lazily.
+// The engine comes first (the server plugin takes it), so the provider takes a getter for `auth`.
+export const provider = betterAuthProvider(() => auth, { mapRole: { user: "member" } });
 export const perms = createPermissions({
   catalog: permissions,
   storage: createMemoryStorage(),
-  roleSource: "external",
-  lookupSubject: (id) => provider.lookupSubject(id),
+  ...externalRoles(provider),
 });
 export const auth = betterAuth({
   emailAndPassword: { enabled: true },
   plugins: [admin(), permissionsPlugin({ engine: perms, mapRole: { user: "member" } })],
 });
-export const provider = betterAuthProvider(auth, { mapRole: { user: "member" } });
 
 // A check by id sees the provider's role, and says where it came from.
 const decision = await perms.check("user_1", "billing.refund");
 decision.role; // "admin" when better-auth's user.role is "admin"
 decision.roleSource; // "provider" | "default"
 
-// When the provider exists first, one line does it:
-createPermissions({
-  catalog: permissions,
-  storage: createMemoryStorage(),
-  ...externalRoles(provider),
-});
+// When `auth` already exists, pass the instance: betterAuthProvider(auth, { mapRole }).
 
 // Session and JWT providers can't look users up by themselves: pass `lookup`.
 declare const db: {
