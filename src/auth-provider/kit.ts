@@ -12,9 +12,9 @@ import type { PermissionsAuthProvider, PermissionsSubject, SubjectIdentity } fro
 
 /** What {@link toKitAuth} needs from the engine (structural, so a test double works too). */
 export interface KitAuthEngine {
-  readonly catalog: { isManagerRole(role: string): boolean };
+  readonly catalog: { isManagerRole(role: unknown): boolean };
   /** Resolves the effective role: the stored role if any, else the provider's, parsed. */
-  snapshot(subject: SubjectIdentity): Promise<{ subject: { id: string; role: string } }>;
+  snapshot(subject: SubjectIdentity): Promise<{ subject: { id: string | null; role: string } }>;
 }
 
 /** Options for {@link toKitAuth}. */
