@@ -1,5 +1,5 @@
 /**
- * Control-plane hooks fired around grant, revoke and role writes (mirrors the
+ * Control-plane hooks fired around grant, revoke, role and relationship writes (mirrors the
  * family's hooks contract, `@xtandard/kit/hooks`).
  *
  * - `before` runs sequentially before the write commits. **Throw to deny**
@@ -7,8 +7,9 @@
  * - `after` runs once committed, for side effects (audit, webhooks, cache
  *   busting). Errors are isolated and reported via `onHookError`.
  *
- * A re-grant of an existing grant, a revoke of nothing and a role set to the
- * role already stored are no-ops: they fire neither `before` nor `after`.
+ * A re-grant of an existing grant, a revoke of nothing, a role set to the
+ * role already stored, a re-write of a stored relationship and a delete of a
+ * missing one are no-ops: they fire neither `before` nor `after`.
  * Checks never go through hooks.
  *
  * @module
@@ -20,7 +21,7 @@ import {
   type Hooks,
   type HooksInput,
 } from "@xtandard/kit/hooks";
-import type { Actor, Grant, SubjectRecord } from "../schema.ts";
+import type { Actor, Grant, Relationship, SubjectRecord } from "../schema.ts";
 
 /** Events delivered to `before` hooks (the write has not happened yet). */
 export type BeforeEvent =
@@ -32,6 +33,20 @@ export type BeforeEvent =
       /** The new role; `null` clears the stored assignment. */
       role: string | null;
       previous: string | null;
+      actor: Actor | null;
+      reason?: string;
+    }
+  | {
+      type: "relationship.write";
+      /** The tuple's subject reference (`user:ana`, `group:eng#member`). */
+      subject: string;
+      relationship: Relationship;
+      actor: Actor | null;
+    }
+  | {
+      type: "relationship.delete";
+      subject: string;
+      relationship: Relationship;
       actor: Actor | null;
       reason?: string;
     };
@@ -53,6 +68,21 @@ export type AfterEvent =
       role: string | null;
       previous: string | null;
       record: SubjectRecord;
+      actor: Actor | null;
+      reason?: string;
+      at: string;
+    }
+  | {
+      type: "relationship.written";
+      subject: string;
+      relationship: Relationship;
+      actor: Actor | null;
+      at: string;
+    }
+  | {
+      type: "relationship.deleted";
+      subject: string;
+      relationship: Relationship;
       actor: Actor | null;
       reason?: string;
       at: string;

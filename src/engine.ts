@@ -52,7 +52,12 @@ import {
   subjectKey,
   subjectsPrefix,
 } from "./keys.ts";
-import type { Ability, DataAtPath, Definition, RulesPaths } from "./policy.ts";
+import type { Ability, DataAtPath, Definition, RelationSchema, RulesPaths } from "./policy.ts";
+import {
+  createRelationships,
+  type RelationshipsApi,
+  type RelationsOptions,
+} from "./relationships.ts";
 import {
   grantInputSchema,
   historyQuerySchema,
@@ -85,9 +90,10 @@ export interface PermissionsOptions<
   R extends string = string,
   P extends string = string,
   X = undefined,
+  S extends RelationSchema = RelationSchema,
 > {
   /** The catalog from `definePermissions()`. */
-  catalog: PermissionsCatalog<D, R, P, X>;
+  catalog: PermissionsCatalog<D, R, P, X, S>;
   /** Where grants, role assignments and history live (any `@xtandard/permissions/storage/*`). */
   storage: PermissionsStorage;
   /** `before` (veto) / `after` (side effects) hooks around grant, revoke and role writes. */
@@ -106,6 +112,8 @@ export interface PermissionsOptions<
   readonly?: boolean;
   /** Where operational warnings go. Default: a prefixed `console.warn`. */
   logger?: { warn(message: string, error?: unknown): void };
+  /** ReBAC tuning (the catalog's `relations`): `maxDepth` of checks and listing walks. */
+  relations?: RelationsOptions;
 }
 
 /** A subject id, an identity, or `null` / `undefined` for a guest (no session). */
@@ -179,14 +187,18 @@ export interface SubjectSummary {
   grantCount: number;
 }
 
-/** The engine. */
+/**
+ * The engine. The relationship methods (`writeRelationship`, `checkRelation`, `listObjects`, …;
+ * see {@link RelationshipsApi}) need the catalog's `relations`.
+ */
 export interface Permissions<
   D extends Definition = Definition,
   R extends string = string,
   P extends string = string,
   X = undefined,
-> {
-  readonly catalog: PermissionsCatalog<D, R, P, X>;
+  S extends RelationSchema = RelationSchema,
+> extends RelationshipsApi<S> {
+  readonly catalog: PermissionsCatalog<D, R, P, X, S>;
   readonly storage: PermissionsStorage;
   readonly readonly: boolean;
 
@@ -250,7 +262,7 @@ export interface Permissions<
 
 /** Any engine, generics erased (for integrations: auth providers, servers, bridges). */
 // oxlint-disable-next-line typescript/no-explicit-any -- variance: the catalog's rules are contravariant in the role type.
-export type AnyPermissions = Permissions<any, any, any, any>;
+export type AnyPermissions = Permissions<any, any, any, any, any>;
 
 // ─── Implementation ─────────────────────────────────────────────────────────────────────────
 
@@ -301,9 +313,13 @@ function historyToken(key: string): string {
  * // { allowed, path, subject, role, reason: "role-rule" | "denied-by-rule" | …, explanation }
  * ```
  */
-export function createPermissions<D extends Definition, R extends string, P extends string, X>(
-  options: PermissionsOptions<D, R, P, X>,
-): Permissions<D, R, P, X> {
+export function createPermissions<
+  D extends Definition,
+  R extends string,
+  P extends string,
+  X,
+  S extends RelationSchema = RelationSchema,
+>(options: PermissionsOptions<D, R, P, X, S>): Permissions<D, R, P, X, S> {
   const { catalog, storage } = options;
   const now = options.now ?? Date.now;
   const readonly = options.readonly ?? false;
@@ -770,7 +786,21 @@ export function createPermissions<D extends Definition, R extends string, P exte
 
   // --- checks ---------------------------------------------------------------------------------
 
-  const engine: Permissions<D, R, P, X> = {
+  const relationships = createRelationships<S>({
+    storage,
+    schema: catalog.relations,
+    options: options.relations,
+    hooks,
+    onHookError,
+    nowIso,
+    assertWritable,
+    withLock,
+    appendHistory,
+    toActor,
+  });
+
+  const engine: Permissions<D, R, P, X, S> = {
+    ...relationships,
     catalog,
     storage,
     readonly,
