@@ -1,0 +1,203 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The admin SPA against the seeded demo (e2e/server.ts). Serial: the mutation
+// journey builds on its own state (one in-memory engine per server).
+test.describe.configure({ mode: "serial" });
+
+const nav = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name });
+
+const dialog = (page: Page) => page.getByRole("dialog");
+
+test("subjects: list, effective roles, grant counts, search", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+  await expect(page.getByText("Acme Permissions").first()).toBeVisible();
+  const table = page.getByRole("table", { name: "Subjects" });
+  const ada = table.getByRole("row").filter({ hasText: "usr_ada" });
+  await expect(ada).toContainText("Administrator");
+  // No stored role → the catalog's default role, marked as such.
+  const dana = table.getByRole("row").filter({ hasText: "usr_dana" });
+  await expect(dana).toContainText("Member");
+  await expect(dana).toContainText("default");
+  await expect(dana.getByRole("cell").nth(2)).toHaveText("2");
+
+  await page.getByRole("textbox", { name: "Search subjects" }).fill("editor");
+  await expect(table.getByRole("row").filter({ hasText: "usr_bruno" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "usr_dana" })).toHaveCount(0);
+});
+
+test("catalog: ordered roles, assignable permissions, manager roles, paths", async ({ page }) => {
+  await page.goto("/");
+  await nav(page, "Catalog").click();
+  await expect(page).toHaveURL(/\/catalog$/);
+  const roles = page.getByRole("region", { name: "Roles" });
+  await expect(roles.getByRole("row").nth(1)).toContainText("Guest");
+  await expect(roles.getByRole("row").nth(4)).toContainText("Administrator");
+  await expect(roles.getByRole("row").nth(4)).toContainText("Manager");
+  await expect(roles.getByRole("row").nth(2)).toContainText("Default");
+  const perms = page.getByRole("region", { name: "Assignable permissions" });
+  await expect(perms).toContainText("Moderate posts");
+  await expect(perms).toContainText("billing:refund");
+  await expect(page.getByRole("region", { name: "Rule paths" })).toContainText("post.publish");
+});
+
+test("grant with reason and expiry, then revoke with reason", async ({ page }) => {
+  await page.goto("/subjects/usr_ivan");
+  await expect(page.getByRole("heading", { name: "usr_ivan" })).toBeVisible();
+  const grants = page.getByRole("region", { name: "Grants" });
+  await expect(grants.getByRole("row")).toHaveCount(2); // header + reports:export
+
+  await grants.getByRole("button", { name: "Grant permission" }).click();
+  await dialog(page).getByRole("combobox", { name: "Permission" }).click();
+  await page.getByRole("option", { name: /Beta features/ }).click();
+  await dialog(page).getByLabel("Reason").fill("Pilot customer call");
+  const nextWeek = new Date(Date.now() + 7 * 86_400_000);
+  const local = new Date(nextWeek.getTime() - nextWeek.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+  await dialog(page).getByLabel("Expires").fill(local);
+  await dialog(page).getByRole("button", { name: "Grant" }).click();
+  await expect(page.getByText("Granted Beta features to usr_ivan")).toBeVisible();
+
+  const row = grants.locator('tr[data-permission="beta:access"]');
+  await expect(row).toContainText("usr_ada"); // grantedBy = the panel principal
+  await expect(row).toContainText("Pilot customer call");
+  await expect(row).not.toContainText("never");
+
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await dialog(page).getByLabel("Reason").fill("Pilot ended");
+  await dialog(page).getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("Revoked Beta features from usr_ivan")).toBeVisible();
+  await expect(grants.locator('tr[data-permission="beta:access"]')).toHaveCount(0);
+
+  const recent = page.getByRole("region", { name: "Recent history" });
+  await expect(recent.getByRole("row").nth(1)).toContainText("revoke");
+  await expect(recent.getByRole("row").nth(1)).toContainText("Pilot ended");
+  await expect(recent.getByRole("row").nth(2)).toContainText("Pilot customer call");
+});
+
+test("set and clear a stored role", async ({ page }) => {
+  await page.goto("/subjects/usr_emil");
+  const role = page.getByTestId("subject-role");
+  await expect(role).toContainText("Member");
+  await expect(role).toContainText("No stored role");
+
+  await page.getByRole("button", { name: "Change role" }).click();
+  await dialog(page).getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: /Editor/ }).click();
+  await dialog(page).getByLabel("Reason").fill("Runs the support blog");
+  await dialog(page).getByRole("button", { name: "Save role" }).click();
+  await expect(page.getByText("usr_emil is now Editor")).toBeVisible();
+  await expect(role).toContainText("Editor");
+  await expect(role).toContainText("Stored assignment");
+
+  await page.getByRole("button", { name: "Change role" }).click();
+  await dialog(page).getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: /No stored role/ }).click();
+  await dialog(page).getByRole("button", { name: "Save role" }).click();
+  await expect(page.getByText("Cleared the stored role of usr_emil")).toBeVisible();
+  await expect(role).toContainText("No stored role");
+});
+
+test("add a subject by id and grant it a first permission", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add subject" }).click();
+  await dialog(page).getByLabel("Subject id").fill("usr_new");
+  await dialog(page).getByRole("button", { name: "Open subject" }).click();
+  await expect(page).toHaveURL(/\/subjects\/usr_new$/);
+  await page.getByRole("button", { name: "Grant permission" }).click();
+  await dialog(page).getByRole("combobox", { name: "Permission" }).click();
+  await page.getByRole("option", { name: /Export reports/ }).click();
+  await dialog(page).getByRole("button", { name: "Grant" }).click();
+  await expect(page.getByText("Granted Export reports to usr_new")).toBeVisible();
+  await nav(page, "Subjects").click();
+  await expect(
+    page.getByRole("table", { name: "Subjects" }).getByRole("row").filter({ hasText: "usr_new" }),
+  ).toBeVisible();
+});
+
+test("check playground: subject, role and guest with explanations", async ({ page }) => {
+  await page.goto("/subjects/usr_dana");
+  await page.getByRole("button", { name: "Check as subject" }).click();
+  await expect(page).toHaveURL(/\/check\?subject=usr_dana$/);
+  await expect(page.getByLabel("Subject id")).toHaveValue("usr_dana");
+
+  // Dana is a member with post:moderate: may publish someone else's post through the predicate.
+  await page.getByRole("combobox", { name: "Path" }).click();
+  await page.getByRole("option", { name: "post.publish" }).click();
+  await page.getByLabel("Data (JSON)").fill('{ "id": "p1", "authorId": "usr_other" }');
+  await page.getByRole("button", { name: "Run check" }).click();
+  const result = page.getByTestId("check-result");
+  await expect(result).toHaveAttribute("data-allowed", "true");
+  await expect(result).toContainText("role-rule");
+  await expect(result).toContainText("a predicate");
+  await expect(result).toContainText("post:moderate");
+
+  // Invalid JSON blocks the run.
+  await page.getByLabel("Data (JSON)").fill("{ nope");
+  await expect(page.getByText(/Invalid JSON/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run check" })).toBeDisabled();
+  await page.getByLabel("Data (JSON)").fill("");
+
+  // A bare role: an editor can't refund without the grant.
+  await page.getByRole("button", { name: "Role", exact: true }).click();
+  await page.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "Editor" }).click();
+  await page.getByRole("combobox", { name: "Path" }).click();
+  await page.getByRole("option", { name: "billing.refund" }).click();
+  await page.getByRole("button", { name: "Run check" }).click();
+  await expect(result).toHaveAttribute("data-allowed", "false");
+  await expect(result).toContainText("denied-by-rule");
+  await expect(result).toContainText("guest / none");
+
+  // A guest on an unknown path.
+  await page.getByRole("button", { name: "Guest", exact: true }).click();
+  await page.getByRole("combobox", { name: "Path" }).click();
+  await page.getByPlaceholder("Search or create…").fill("post.archive");
+  await page.getByRole("option", { name: 'Check "post.archive"' }).click();
+  await page.getByRole("button", { name: "Run check" }).click();
+  await expect(result).toHaveAttribute("data-allowed", "false");
+  await expect(result).toContainText("unknown-path");
+});
+
+test("history: every change, filter by subject, open a subject", async ({ page }) => {
+  await page.goto("/");
+  await nav(page, "History").click();
+  const table = page.getByRole("table", { name: "History" });
+  await expect(
+    table.getByRole("row").filter({ hasText: "Support escalation #4521" }),
+  ).toBeVisible();
+  await page.getByRole("textbox", { name: "Filter by subject" }).fill("usr_gus");
+  await page.getByRole("button", { name: "Filter" }).click();
+  await expect(page).toHaveURL(/\/history\?subject=usr_gus$/);
+  await expect(table.getByRole("row")).toHaveCount(4); // header + 2 role changes + 1 grant
+  await expect(table).toContainText("Back to normal duties");
+  await expect(table).not.toContainText("usr_dana");
+  await table.getByRole("button", { name: "usr_gus" }).first().click();
+  await expect(page.getByRole("heading", { name: "usr_gus" })).toBeVisible();
+});
+
+test("readonly panel hides every write", async ({ page }) => {
+  await page.goto("/readonly/subjects/usr_dana");
+  await expect(page.getByText("Read-only")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Grants" })).toContainText("Moderate posts");
+  await expect(page.getByRole("button", { name: "Grant permission" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change role" })).toHaveCount(0);
+  const res = await page.request.post("/readonly/api/grants", {
+    data: { subject: "usr_dana", permission: "reports:export" },
+  });
+  expect(res.status()).toBe(423);
+});
+
+test("a read-only principal sees the panel without write controls", async ({ page }) => {
+  await page.goto("/viewer/");
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add subject" })).toHaveCount(0);
+  await page.goto("/viewer/subjects/usr_emil");
+  await expect(page.getByRole("region", { name: "Grants" })).toContainText("Issue refunds");
+  await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Grant permission" })).toHaveCount(0);
+  await expect(nav(page, "Check")).toBeVisible();
+});
