@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="xtandard-permissions">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 280.0 832 450.0" width="832" height="450.0" role="img" aria-label="xtandard-permissions">
 <title>xtandard-permissions</title>
-<path fill="#2563EB" d="M16 2.5 4.5 6.8v8.4c0 7.2 4.9 12.4 11.5 14.3 6.6-1.9 11.5-7.1 11.5-14.3V6.8Z"/>
-<circle cx="16" cy="13" r="3.6" fill="#FFFFFF"/>
-<path fill="#FFFFFF" d="M14.4 15.6h3.2l1 7.4h-5.2Z"/>
+<defs><linearGradient id="lime" x1="250" y1="250" x2="760" y2="740" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A3E635"/><stop offset=".42" stop-color="#84CC16"/><stop offset="1" stop-color="#4D7C0F"/></linearGradient></defs>
+<g fill="none" stroke="#8B939C" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M190 438L118 512L190 586"/><path d="M834 438L906 512L834 586"/></g>
+<path d="M250 300L395 300L560 512L395 724L250 724L415 512Z" fill="url(#lime)"/>
+<path d="M580.0 300L725.0 300L583.0 482.4L510.5 389.3Z" fill="url(#lime)"/>
+<path d="M580.0 724L725.0 724L583.0 541.6L510.5 634.7Z" fill="url(#lime)"/>
+<path d="M707.8 312.3L774.1 363.9L746.1 399.9L679.8 348.3Z" fill="url(#lime)" stroke="url(#lime)" stroke-width="8" stroke-linejoin="round"/>
+<path d="M654.9 380.3L700.7 415.9L675.8 447.9L630.0 412.3Z" fill="url(#lime)" stroke="url(#lime)" stroke-width="8" stroke-linejoin="round"/>
 </svg>
