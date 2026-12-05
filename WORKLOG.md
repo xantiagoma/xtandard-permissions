@@ -41,4 +41,4 @@
   needs `refresh-kit` (its engine `close()` unwatches twice).
 - Release prep: version 0.1.0, kit ^0.1.2, CHANGELOG v0.1.0, `release.yml` skips a version already on
   npm (the hand-published first one), `docs/RELEASES.md` first-publish steps,
-  `docs/research/ecosystem-rows.md` for the sibling READMEs.
+  the sibling README rows handed to t1r.
