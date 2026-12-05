@@ -56,8 +56,9 @@ better-auth's access control checks static roles with no per-user grants or hist
 `@xtandard/permissions` is the missing piece: a **typed catalog in code**, **per-user grants in any
 storage** (unique and idempotent on every driver), **synchronous checks with reasons** evaluated by
 `@xtandard/lib/policy` and permix, **auth-library integrations** (better-auth first), and an admin
-panel — embedded in your app. Groups, organization-wide policies and relationship graphs are out of
-scope for 0.1 ([non-goals](./docs/ADR/0012-non-goals.md)).
+panel — embedded in your app. Relationship-based access ("editors of the parent folder") is being added
+in-process ([ADR 0013](./docs/ADR/0013-rebac.md)); a Zanzibar server, policy languages and identity stay
+out of scope ([non-goals](./docs/ADR/0012-non-goals.md)).
 
 ## Quick start
 

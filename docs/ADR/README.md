@@ -16,4 +16,5 @@ Each record states one decision, its context and its consequences. A deviation f
 | [0009](./0009-react.md)                          | React: `useCan` / `<Can>` and SSR hydration via snapshots                                   |
 | [0010](./0010-admin-panel.md)                    | Admin panel and embed                                                                       |
 | [0011](./0011-ecosystem.md)                      | Ecosystem bridges; entitlements vs permissions; kit `delegatedAuthorization`                |
-| [0012](./0012-non-goals.md)                      | Non-goals for 0.1                                                                           |
+| [0012](./0012-non-goals.md)                      | Non-goals for 0.1 (narrowed by 0013: no Zanzibar server)                                    |
+| [0013](./0013-rebac.md)                          | Embedded ReBAC in 0.1: the lib evaluates relations, the product stores and serves tuples    |

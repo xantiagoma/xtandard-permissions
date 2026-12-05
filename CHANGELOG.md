@@ -52,7 +52,7 @@ The first release: an embeddable permissions service as a library, built on
 ### 📖 Documentation
 
 - README, guides (getting started, catalog, checks, storage, auth, authorization, hooks, ecosystem,
-  HTTP API, UI, React, deployment, architecture, testing, releases, brand), ADRs 0001–0012, and the documentation site with a TypeDoc API reference.
+  HTTP API, UI, React, deployment, architecture, testing, releases, brand), ADRs 0001–0013, and the documentation site with a TypeDoc API reference.
   Every code sample compiles (`examples/docs-snippets/`).
 
 ### 🏡 Chore

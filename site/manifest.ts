@@ -27,6 +27,7 @@ const adrs: [file: string, label: string][] = [
   ["0010-admin-panel.md", "0010 · Admin panel"],
   ["0011-ecosystem.md", "0011 · Ecosystem bridges"],
   ["0012-non-goals.md", "0012 · Non-goals"],
+  ["0013-rebac.md", "0013 · ReBAC"],
 ];
 
 export const manifest = defineSiteManifest({
@@ -77,6 +78,13 @@ export const manifest = defineSiteManifest({
       items: [
         { slug: "concepts/catalog", src: "docs/CATALOG.md", label: "Catalog" },
         { slug: "concepts/checks", src: "docs/CHECKS.md", label: "Checks" },
+        // Written by the ReBAC work (ADR 0013); left out until the file exists.
+        {
+          slug: "concepts/rebac",
+          src: "docs/REBAC.md",
+          label: "Relationships (ReBAC)",
+          pending: true,
+        },
         { slug: "concepts/architecture", src: "docs/ARCHITECTURE.md", label: "Architecture" },
         { slug: "concepts/hooks", src: "docs/HOOKS.md", label: "Hooks & events" },
       ],
