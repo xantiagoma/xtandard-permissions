@@ -24,3 +24,7 @@
   (viewer / manager / admin) and `permissionsAuthorization`, adapters (bun, hono, express, next,
   elysia, elysia2) with `requirePermission` guards, CLI (`serve`, `check`, `grant`, `revoke`,
   `list`, `history`, `catalog`), standalone app + Docker workflow. Notes in ADR 0008.
+- Merged: server (#5), roles-only catalog fix (#6, P=never → string), ui + e2e in CI (#7),
+  ADR 0013 ReBAC (#8, scope addition from the owner), release.yml (#9). Main CI + Docker green.
+- Workers: perm-docs (finish pages vs merged code), perm-examples (examples/*), perm-rebac
+  (ReBAC on lib feat/policy-rebac 71affb0, linked locally until 0.9.0).
