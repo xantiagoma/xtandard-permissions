@@ -16,6 +16,7 @@ import {
   useCan,
   useExplain,
   usePermissions,
+  useRelation,
   type PermissionsSnapshot,
 } from "../src/react/index.tsx";
 import { createMemoryStorage } from "../src/storage/memory.ts";
@@ -345,5 +346,95 @@ describe("<Can>, useAbility, useExplain", () => {
     expect(typed.useCan).toBe(useCan);
     expect(typed.Can).toBe(Can);
     expect(typed.PermissionsProvider).toBe(PermissionsProvider);
+  });
+});
+
+describe("useRelation (ReBAC, server-backed)", () => {
+  function Rel({
+    relation,
+    object,
+    subject,
+  }: {
+    relation: string;
+    object: string;
+    subject?: string;
+  }) {
+    const r = useRelation(relation, object, subject !== undefined ? { subject } : {});
+    return (
+      <span data-testid={`${subject ?? "me"}:${relation}:${object}`}>
+        {r.loading ? "loading" : r.error ? "error" : `${r.allowed}:${r.path.join(">")}`}
+      </span>
+    );
+  }
+
+  test("asks {baseUrl}/api/me/relation once per question, shares the answer, refresh() reloads", async () => {
+    const fetchSpy = vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { relation: string; subject?: string };
+      if (url.endsWith("/api/relationships/check")) {
+        return json({ allowed: body.subject === "user:bob", path: [] });
+      }
+      return json(
+        body.relation === "viewer"
+          ? { allowed: true, path: ["doc:1#viewer", "user:u1"] }
+          : { allowed: false, path: [] },
+      );
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    let refresh!: () => Promise<void>;
+    function Refresher() {
+      refresh = usePermissions().refresh;
+      return null;
+    }
+    render(
+      <PermissionsProvider catalog={catalog} snapshot={member()} baseUrl="/perms">
+        <Refresher />
+        <Rel relation="viewer" object="doc:1" />
+        <Rel relation="viewer" object="doc:1" subject="user:bob" />
+        <Rel relation="editor" object="doc:1" />
+        <div>
+          <Rel relation="viewer" object="doc:1" />
+        </div>
+      </PermissionsProvider>,
+    );
+    expect(screen.getAllByTestId("me:viewer:doc:1")[0]!.textContent).toBe("loading");
+    await waitFor(() =>
+      expect(screen.getAllByTestId("me:viewer:doc:1")[1]!.textContent).toBe(
+        "true:doc:1#viewer>user:u1",
+      ),
+    );
+    expect(screen.getByTestId("me:editor:doc:1").textContent).toBe("false:");
+    expect(screen.getByTestId("user:bob:viewer:doc:1").textContent).toBe("true:");
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/perms/api/me/relation",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ relation: "viewer", object: "doc:1" }),
+      }),
+    );
+    await act(async () => refresh());
+    await waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(6));
+  });
+
+  test("fetchRelation answers instead of the panel; errors surface; no source is an error", async () => {
+    const fetchRelation = vi.fn(async (q: { relation: string }) => {
+      if (q.relation === "boom") throw new Error("down");
+      return { allowed: true, path: ["x"] };
+    });
+    render(
+      <PermissionsProvider catalog={catalog} snapshot={member()} fetchRelation={fetchRelation}>
+        <Rel relation="owner" object="doc:2" />
+        <Rel relation="boom" object="doc:2" />
+      </PermissionsProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("me:owner:doc:2").textContent).toBe("true:x"));
+    await waitFor(() => expect(screen.getByTestId("me:boom:doc:2").textContent).toBe("error"));
+    cleanup();
+    render(
+      <PermissionsProvider catalog={catalog} snapshot={member()}>
+        <Rel relation="owner" object="doc:2" />
+      </PermissionsProvider>,
+    );
+    expect(screen.getByTestId("me:owner:doc:2").textContent).toBe("error");
   });
 });
