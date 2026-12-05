@@ -134,6 +134,11 @@ export interface PermissionsAbility<
    * the rule returns a Promise (the check denies).
    */
   check(path: string, data?: unknown): CheckResult<R, P>;
+  /**
+   * Like {@link check}, and also evaluates rules wrapped in the lib's `asyncRule()` (which the
+   * synchronous `check` refuses with `AsyncRuleError`). The engine's `check()` / `can()` use it.
+   */
+  checkAsync(path: string, data?: unknown): Promise<CheckResult<R, P>>;
 }
 
 /** What `revoke()` returns. */
@@ -476,9 +481,10 @@ export function createPermissions<D extends Definition, R extends string, P exte
       permissions: resolved.grants.map((grant) => grant.permission),
       ...(facts && "ctx" in facts ? { ctx: facts.ctx } : {}),
     });
-    const check = (path: string, data?: unknown): CheckResult<R, P> => {
-      // Always evaluate the rule: an async rule is a bug even when a grant would allow.
-      const explanation = ability.explain({ path, data });
+    const decide = (
+      path: string,
+      explanation: CheckResult<R, P>["explanation"],
+    ): CheckResult<R, P> => {
       const base = { path, subject: resolved.id, role: ability.role, explanation };
       if (catalog.directGrants && resolved.id !== null && ability.permissions.has(path as P)) {
         return { ...base, allowed: true, reason: "grant" };
@@ -493,7 +499,13 @@ export function createPermissions<D extends Definition, R extends string, P exte
         reason: explanation.decidedBy === "threw" ? "rule-threw" : "denied-by-rule",
       };
     };
-    return { ...ability, subject: resolved.id, grants: resolved.grants, check };
+    // Always evaluate the rule, even when a direct grant would allow: an async rule outside
+    // `asyncRule()` is a bug, and must surface as AsyncRuleError.
+    const check = (path: string, data?: unknown): CheckResult<R, P> =>
+      decide(path, ability.explain({ path, data }));
+    const checkAsync = async (path: string, data?: unknown): Promise<CheckResult<R, P>> =>
+      decide(path, await ability.explainAsync({ path, data }));
+    return { ...ability, subject: resolved.id, grants: resolved.grants, check, checkAsync };
   }
 
   // --- writes ---------------------------------------------------------------------------------
@@ -772,9 +784,9 @@ export function createPermissions<D extends Definition, R extends string, P exte
     history,
     ability: (subject, ...[facts]) => buildAbility(subject, facts),
     check: async (subject, path, data, ...[facts]) =>
-      (await buildAbility(subject, facts)).check(path, data),
+      (await buildAbility(subject, facts)).checkAsync(path, data),
     can: async (subject, path, data, ...[facts]) =>
-      (await buildAbility(subject, facts)).check(path, data).allowed,
+      (await (await buildAbility(subject, facts)).checkAsync(path, data)).allowed,
     async snapshot(subject) {
       const resolved = await resolve(subject);
       const permissions = [

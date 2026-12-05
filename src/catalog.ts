@@ -244,21 +244,24 @@ function buildCatalog<D extends Definition, R extends string, P extends string, 
 }
 
 /**
- * Define the catalog. Curried so the permix definition is explicit while the roles, permissions
- * and context types are inferred: `definePermissions<Definition>()({ ... })`.
+ * Define the catalog. Curried like the lib's `defineAuthorization`: the permix definition and the
+ * rule context type go in the first call, the roles and permissions are inferred by the second:
+ * `definePermissions<Definition, Ctx>()({ ... })`.
  *
- * Rules must be synchronous (a rule that returns a Promise denies and throws `AsyncRuleError`);
- * load what they need first and pass it as `ctx` or as the checked data.
+ * Rules are synchronous (a rule that returns a Promise denies and throws `AsyncRuleError`); load
+ * what they need first and pass it as `ctx` or as the checked data. A rule wrapped in the lib's
+ * `asyncRule()` is evaluated only by the engine's async `check()` / `can()`, never by the
+ * synchronous `ability()` (ADR 0005).
  *
  * @throws {Error} When `guestRole`, `defaultRole` or a `managerRoles` entry is not in `roles`, a
  * role has no rules, or the guest role is a manager role.
  */
-export function definePermissions<D extends Definition>() {
-  return <const R extends string, const P extends string, X = undefined>(
+export function definePermissions<D extends Definition, X = undefined>() {
+  return <const R extends string, const P extends string>(
     config: PermissionsConfig<D, R, P, X>,
   ): PermissionsCatalog<D, R, P, X> => {
     const { managerRoles, labels, directGrants, ...authorizationConfig } = config;
-    const authorization = defineAuthorization<D>()<R, P, PermissionsSubject, X>({
+    const authorization = defineAuthorization<D, PermissionsSubject, X>()<R, P>({
       ...authorizationConfig,
       getRole: (subject) => subject.role,
     } as AuthorizationConfig<D, R, P, PermissionsSubject, X>);
@@ -282,7 +285,7 @@ export function fromAuthorization<D extends Definition, R extends string, P exte
   meta: CatalogMeta<NoInfer<R>, NoInfer<P>> = {},
 ): PermissionsCatalog<D, R, P, X> {
   const { getRole: _ignored, ...config } = authorization.config;
-  const rebound = defineAuthorization<D>()<R, P, PermissionsSubject, X>({
+  const rebound = defineAuthorization<D, PermissionsSubject, X>()<R, P>({
     ...(config as Omit<AuthorizationConfig<D, R, P, PermissionsSubject, X>, "getRole">),
     getRole: (subject) => subject.role,
   });

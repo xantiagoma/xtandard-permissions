@@ -97,7 +97,7 @@ describe("fromAuthorization", () => {
       id: string;
       roles: string[];
     }
-    const authorization = defineAuthorization<{ doc: ["edit"] }>()({
+    const authorization = defineAuthorization<{ doc: ["edit"] }, AppUser>()({
       roles: ["anon", "user", "staff"],
       guestRole: "anon",
       defaultRole: "user",
