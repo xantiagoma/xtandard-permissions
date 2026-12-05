@@ -45,6 +45,7 @@ export default defineConfig(
       "src/entry-auth-jwt.ts",
       "src/entry-better-auth.ts",
       "src/entry-better-auth-client.ts",
+      "src/entry-react.ts",
     ],
     typecheck: true,
     coverage: {
