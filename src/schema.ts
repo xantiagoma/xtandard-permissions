@@ -113,14 +113,31 @@ export interface CheckResult<R extends string = string, P extends string = strin
   subject: string | null;
   /** The effective role the rules ran as. */
   role: R;
+  /** Which source decided {@link role} (absent for a guest). See {@link RoleSource}. */
+  roleSource?: RoleSource;
   reason: CheckReason;
   /** The lib's `explain()` detail of the rule alone (role, permissions seen, what decided). */
   explanation: CheckExplanation<R, P>;
 }
 
+/**
+ * Who owns role assignments (the engine's `roleSource` option, ADR 0014). `"stored"` (default): a
+ * role set with `setRole()` wins over the auth provider's. `"external"`: the auth provider owns
+ * roles; stored roles are ignored and `setRole()` throws `ExternalRolesError`.
+ */
+export type RoleSourceMode = "stored" | "external";
+
+/**
+ * Which source decided a subject's effective role: a stored assignment (`"stored"`), the auth
+ * provider's role — passed with the identity or from `lookupSubject` (`"provider"`), or the
+ * catalog's `defaultRole` because neither gave a known role (`"default"`).
+ */
+export type RoleSource = "stored" | "provider" | "default";
+
 /** The serializable state a client needs to rebuild a subject's ability (React, SSR). */
 export interface PermissionsSnapshot<R extends string = string, P extends string = string> {
-  subject: { id: string | null; role: R };
+  /** The subject and its effective role; `roleSource` is absent for a guest. */
+  subject: { id: string | null; role: R; roleSource?: RoleSource };
   /** The non-expired, assignable granted permissions. */
   permissions: P[];
 }

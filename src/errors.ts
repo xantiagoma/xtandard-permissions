@@ -10,6 +10,7 @@
  * | `ForbiddenError`         | the caller may not manage permissions                           |
  * | `NotFoundError`          | a referenced record does not exist                              |
  * | `ReadonlyError`          | a mutation on a `readonly` engine                               |
+ * | `ExternalRolesError`     | `setRole()` with `roleSource: "external"` (the provider owns roles) |
  * | `ValidationError`        | malformed input (the kit's, with `errors` / `issues`)           |
  * | `AsyncRuleError`         | a rule returned a Promise (the lib's; the check denied)         |
  *
@@ -72,5 +73,18 @@ export class ReadonlyError extends Error {
   constructor(operation: string) {
     super(`Cannot ${operation}: @xtandard/permissions is in readonly mode.`);
     this.name = "ReadonlyError";
+  }
+}
+
+/**
+ * `setRole()` on an engine whose `roleSource` is `"external"`: roles are managed by the auth
+ * provider, so a stored role would be ignored (ADR 0014). HTTP 409 `ROLES_EXTERNAL`.
+ */
+export class ExternalRolesError extends Error {
+  constructor(
+    message = 'Roles are managed by the auth provider (roleSource: "external"); change the role there.',
+  ) {
+    super(message);
+    this.name = "ExternalRolesError";
   }
 }

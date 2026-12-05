@@ -16,8 +16,11 @@ export type {
   PermissionsSnapshot,
   Relationship,
   RelationshipPage,
+  RoleSource,
+  RoleSourceMode,
   SubjectRecord,
 } from "../schema.ts";
+import type { RoleSource, RoleSourceMode } from "../schema.ts";
 export type { RelationTypeView, RelationView } from "../relationships.ts";
 import type { RelationTypeView } from "../relationships.ts";
 export type { SubjectSummary, SubjectView } from "../engine.ts";
@@ -49,10 +52,21 @@ export interface PanelConfig extends ShellConfigBase {
   readonly: boolean;
   basePath?: string;
   logoUrl?: string;
+  /**
+   * Who owns roles: `"external"` (the auth provider) hides every role change. Absent (an older
+   * server) = `"stored"`.
+   */
+  roleSource?: RoleSourceMode;
   /** Whether the request carried an authenticated principal. */
   authenticated?: boolean;
   /** The caller, with its effective catalog role; `null` when not authenticated. */
-  principal?: { id: string; role: string; name?: string; email?: string } | null;
+  principal?: {
+    id: string;
+    role: string;
+    roleSource?: RoleSource;
+    name?: string;
+    email?: string;
+  } | null;
   /**
    * The actions the caller may run (writes are left out of a readonly panel).
    * Absent (the bootstrap before `/config` answers) = everything.
@@ -62,7 +76,7 @@ export interface PanelConfig extends ShellConfigBase {
 
 /** `GET /api/subjects/:id`: the stored view plus the effective role and active permissions. */
 export interface SubjectDetail extends SubjectView {
-  /** The stored role if any, else the catalog's `defaultRole`. */
+  /** The role checks use; `roleSource` says what decided it. */
   effectiveRole: string;
   /** The non-expired, assignable granted permissions. */
   permissions: string[];
@@ -84,6 +98,8 @@ export interface CatalogView {
   managerRoles: string[];
   assignable: LabeledKey[];
   directGrants: boolean;
+  /** Who owns roles; absent (an older server) = `"stored"`. */
+  roleSource?: RoleSourceMode;
   /** Every leaf rule path (`"post.publish"`) of every role, sorted, for the playground. */
   paths: string[];
   /** The relation schema (ReBAC); `null` (or absent, an older server) when there is none. */

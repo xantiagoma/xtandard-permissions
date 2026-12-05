@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PermissionsAuthProvider } from "../src/auth-provider/contract.ts";
-import { subjectOf, toKitAuth } from "../src/auth-provider/kit.ts";
+import { identityOf, subjectOf, toKitAuth } from "../src/auth-provider/kit.ts";
 import { NoSubjectError } from "../src/errors.ts";
 import { createTestPermissions } from "../src/testing.ts";
 import { catalog } from "./fixtures.ts";
@@ -28,9 +28,13 @@ describe("toKitAuth", () => {
       id: "u1",
       name: "User u1",
       roles: ["admin"],
-      metadata: { subject: { id: "u1", role: "admin", name: "User u1" } },
+      metadata: {
+        subject: { id: "u1", role: "admin", name: "User u1" },
+        identity: { id: "u1", role: "admin,editor", name: "User u1" },
+      },
     });
     expect(subjectOf(principal)).toEqual({ id: "u1", role: "admin", name: "User u1" });
+    expect(identityOf(principal)).toEqual({ id: "u1", role: "admin,editor", name: "User u1" });
     expect(await auth.authenticate(req())).toBeNull();
   });
 

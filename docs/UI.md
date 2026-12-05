@@ -24,13 +24,13 @@ is on its own page: [REACT.md](./REACT.md).
 Served by every adapter under the panel's `basePath` and by the Docker image. It talks to the HTTP
 API ([ADR 0008](./ADR/0008-http-api.md), `GET {basePath}/api/openapi.json`).
 
-| View     | What it shows / does                                                                                                                                                                                                                                                                                             |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Subjects | every subject with a stored role or a grant: effective role (a dashed chip when it is the catalog's default), grant count, search; **Add subject** opens a subject by id                                                                                                                                         |
-| Subject  | the role (stored assignment or default) with **Change role** (any non-guest role, or "no stored role", with a reason); the grants with who granted them, when, why and until when; **Grant permission** (reason, optional expiry) and **Revoke** (reason); recent history; **Check as subject**                  |
-| Catalog  | the roles least → most privileged with labels and guest / default / manager badges, the assignable permissions with descriptions, and every rule path. Read-only: the catalog is code                                                                                                                            |
-| Check    | the playground: a subject, a bare role or a guest, a path picked from the catalog (or typed), JSON data → allowed / denied, the reason (`role-rule`, `denied-by-rule`, `rule-threw`, `unknown-path`, `grant`), the role, what decided (constant / predicate / threw / missing) and the permissions the rules saw |
-| History  | every grant, revoke and role change (who, why, expiry, previous → new role), newest first with "Load older", filterable by subject                                                                                                                                                                               |
+| View     | What it shows / does                                                                                                                                                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subjects | every subject with a stored role or a grant: effective role with its source (a dashed chip when it is the catalog's default), grant count, search; **Add subject** opens a subject by id                                                                                                                                     |
+| Subject  | the role with its source (stored, from the auth provider, or default) and **Change role** (any non-guest role, or "no stored role", with a reason); the grants with who granted them, when, why and until when; **Grant permission** (reason, optional expiry) and **Revoke** (reason); recent history; **Check as subject** |
+| Catalog  | the roles least → most privileged with labels and guest / default / manager badges, the assignable permissions with descriptions, and every rule path. Read-only: the catalog is code                                                                                                                                        |
+| Check    | the playground: a subject, a bare role or a guest, a path picked from the catalog (or typed), JSON data → allowed / denied, the reason (`role-rule`, `denied-by-rule`, `rule-threw`, `unknown-path`, `grant`), the role, what decided (constant / predicate / threw / missing) and the permissions the rules saw             |
+| History  | every grant, revoke and role change (who, why, expiry, previous → new role), newest first with "Load older", filterable by subject                                                                                                                                                                                           |
 
 Who may open which view is the panel's authorization: a `provider` (the catalog's `managerRoles`
 may manage, and read by default) or operator accounts with `rolesAuthorization` — see
@@ -39,6 +39,18 @@ may manage, and read by default) or operator accounts with `rolesAuthorization` 
 `GET /config` reports the principal and the actions it may run (`allowed`); the SPA hides the tabs
 and the write controls the principal can't use. `readonly: true` on the panel hides every write
 (and the API answers `423`).
+
+### Roles owned by the auth provider
+
+Every role shows with the source that decided it: **stored** (set in the panel), **from auth
+provider** (the session's role, or the engine's `lookupSubject`), or **default — provider role
+unknown** (the catalog's `defaultRole`, as a dashed chip). Give the engine a `lookupSubject` so the
+subject pages see the provider's role of everyone, not only the caller's.
+
+With `roleSource: "external"` ([AUTH.md](./AUTH.md#who-owns-roles)) roles are read-only: **Change
+role** is gone from every view, stored roles are ignored, and the role card says to change the role
+in the auth provider. Grants work as usual. The CLI's `serve` takes `--role-source external` (or
+`PERMISSIONS_ROLE_SOURCE=external`).
 
 ![Subject](./assets/screenshots/ui-subject-light.png)
 ![Check playground](./assets/screenshots/ui-check-light.png)

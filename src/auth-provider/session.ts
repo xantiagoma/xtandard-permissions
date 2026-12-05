@@ -54,10 +54,12 @@
 
 import {
   identity,
+  mappedLookup,
   normalizeRoles,
   type PermissionsAuthProvider,
   type ProviderRoleOptions,
   type SubjectIdentity,
+  type SubjectLookupFn,
 } from "./contract.ts";
 
 /** Options for {@link sessionProvider}. */
@@ -70,6 +72,11 @@ export interface SessionProviderOptions<S> extends ProviderRoleOptions {
    * it is split and passed through `mapRole`.
    */
   map(session: S, request: Request): SubjectIdentity | null | undefined;
+  /**
+   * Look a subject up by id without a session (your user table, your auth library's admin API).
+   * Becomes the provider's `lookupSubject`; `role` is split and mapped like `map`'s. ADR 0014.
+   */
+  lookup?: SubjectLookupFn;
 }
 
 /** A {@link PermissionsAuthProvider} from a session getter and a mapping. */
@@ -84,5 +91,6 @@ export function sessionProvider<S>(options: SessionProviderOptions<S>): Permissi
     },
   };
   if (options.canManage) provider.canManage = options.canManage;
+  if (options.lookup) provider.lookupSubject = mappedLookup(options.lookup, options.mapRole);
   return provider;
 }

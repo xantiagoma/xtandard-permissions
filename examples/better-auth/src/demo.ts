@@ -3,7 +3,8 @@
  * users, make one a better-auth admin, then — through better-auth's client
  * with the permissions **client plugin** — check as the member, grant as the
  * admin, and check again; the panel and a guarded route read the same
- * session. Exits 0 when every step holds.
+ * session, and the panel shows better-auth's roles read-only (external role
+ * source). Exits 0 when every step holds.
  *
  *   bun run demo     # or, from the repo root: bun run examples:better-auth --demo
  */
@@ -131,6 +132,36 @@ runDemo("better-auth × @xtandard/permissions", async () => {
       .status,
     403,
     "the panel's API as Chen → 403",
+  );
+
+  step("better-auth owns the roles: the panel reads them by id and can't change them");
+  const adaInPanel = await call<{ effectiveRole: string; roleSource: string }>(
+    app.fetch,
+    "GET",
+    `/permissions/api/subjects/${ada}`,
+    { headers: asAda.headers() },
+  );
+  equal(
+    [adaInPanel.body.effectiveRole, adaInPanel.body.roleSource],
+    ["admin", "provider"],
+    "GET /permissions/api/subjects/:ada → admin, from better-auth (lookupSubject)",
+  );
+  const makeAdmin = await call<{ code: string }>(
+    app.fetch,
+    "PUT",
+    `/permissions/api/subjects/${chen}`,
+    { headers: asAda.headers(), body: { role: "admin" } },
+  );
+  equal(
+    [makeAdmin.status, makeAdmin.body.code],
+    [409, "ROLES_EXTERNAL"],
+    "PUT a role in the panel → 409 (change it with the admin plugin instead)",
+  );
+  const byId = await app.perms.check(chen, "post.delete", adaPost);
+  equal(
+    [byId.role, byId.roleSource, byId.allowed],
+    ["member", "provider", true],
+    "perms.check(chenId, …) → member (better-auth's user), allowed by the grant",
   );
 
   step("Server-side: auth.api.* with the request headers");

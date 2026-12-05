@@ -15,6 +15,7 @@ import {
   stringField,
   type PermissionsAuthProvider,
   type ProviderRoleOptions,
+  type SubjectIdentity,
 } from "./contract.ts";
 
 /** The part of a `betterAuth()` instance this provider calls (structural). */
@@ -25,6 +26,23 @@ export interface BetterAuthLike {
     /** Organization plugin: `auth.api.getActiveMemberRole({ headers })` → `{ role }`. */
     getActiveMemberRole?(context: { headers: Headers }): Promise<unknown>;
   };
+  /**
+   * `auth.$context`: its `internalAdapter.findUserById(id)` backs `lookupSubject` (server-side, no
+   * headers). Every `betterAuth()` instance has it.
+   */
+  $context?: PromiseLike<{
+    internalAdapter: { findUserById(id: string): Promise<unknown> };
+  }>;
+}
+
+/** {@link betterAuthProvider}'s provider: `lookupSubject` is always there. */
+export interface BetterAuthPermissionsProvider extends PermissionsAuthProvider {
+  /**
+   * The better-auth user by id (`internalAdapter.findUserById`), its admin-plugin `user.role` split
+   * and mapped like `getSubject`'s; `null` for an unknown id. With `roleSource: "organization"`
+   * the role is `null` (an organization role needs a session's active organization).
+   */
+  lookupSubject(id: string): Promise<SubjectIdentity | null>;
 }
 
 /** The session shape the provider reads (a structural subset of better-auth's). */
@@ -109,7 +127,34 @@ export function assertRoleSource(auth: BetterAuthLike, options: BetterAuthProvid
 }
 
 /**
- * A {@link PermissionsAuthProvider} over a `betterAuth()` instance.
+ * The identity of a better-auth user looked up by id (shared with tests).
+ * @internal
+ */
+export async function betterAuthLookup(
+  auth: BetterAuthLike,
+  id: string,
+  options: BetterAuthProviderOptions,
+): Promise<SubjectIdentity | null> {
+  if (!auth.$context) {
+    throw new TypeError(
+      "betterAuthProvider: lookupSubject needs auth.$context (pass the betterAuth() instance)",
+    );
+  }
+  const context = await auth.$context;
+  const user = await context.internalAdapter.findUserById(id);
+  const userId = stringField(user, "id");
+  if (!userId) return null;
+  const raw = (user as { role?: unknown }).role;
+  return identity({
+    id: userId,
+    role: options.roleSource === "organization" ? null : normalizeRoles(raw, options.mapRole),
+    name: stringField(user, "name"),
+    email: stringField(user, "email"),
+  });
+}
+
+/**
+ * A {@link PermissionsAuthProvider} over a `betterAuth()` instance, with `lookupSubject` (ADR 0014).
  *
  * @example
  * ```ts
@@ -122,14 +167,15 @@ export function assertRoleSource(auth: BetterAuthLike, options: BetterAuthProvid
 export function betterAuthProvider(
   auth: BetterAuthLike,
   options: BetterAuthProviderOptions = {},
-): PermissionsAuthProvider {
+): BetterAuthPermissionsProvider {
   assertRoleSource(auth, options);
-  const provider: PermissionsAuthProvider = {
+  const provider: BetterAuthPermissionsProvider = {
     async getSubject(request) {
       const session = asBetterAuthSession(await auth.api.getSession({ headers: request.headers }));
       if (!session) return null;
       return betterAuthIdentity(auth, session, request.headers, options);
     },
+    lookupSubject: (id) => betterAuthLookup(auth, id, options),
   };
   if (options.canManage) provider.canManage = options.canManage;
   return provider;

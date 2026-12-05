@@ -31,6 +31,7 @@ CLI's `serve` runs it and so does the Docker image.
 | `provider` + `providerOptions`   | —                  | A `PermissionsAuthProvider`, adapted with [`toKitAuth`](./AUTH.md#using-a-provider-with-the-panel-and-router). |
 | `auth` + `authorization`         | from `provider`    | Any kit providers (they win over `provider`), e.g. `basicAuth` + `rolesAuthorization`.                         |
 | `readonly`                       | the engine's       | Refuse grants and role changes with `423`.                                                                     |
+| `roleSource`, `lookupSubject`    | `"stored"`, none   | Engine options: who owns roles, and the provider's role by id ([AUTH.md](./AUTH.md#who-owns-roles)).           |
 | `checkContext(request, subject)` | —                  | The rules' `ctx` for `POST /api/me/check` (never taken from the body).                                         |
 | `cors`                           | off                | Answer preflights and decorate responses (a cross-origin embed).                                               |
 | `title`, `logoUrl`, `uiDir`      | —                  | The SPA's title and logo; where the built UI is served from.                                                   |
@@ -68,7 +69,7 @@ the actor of every write is the authenticated principal, never a body field.
 | `GET /api/openapi.json`                                   | —                     | this API as OpenAPI 3.1                                                       |
 | `GET /api/catalog`                                        | `catalog:read`        | roles (ordered, labelled), assignable permissions, every rule path            |
 | `GET /api/subjects?search=`                               | `subjects:read`       | every subject with a record or a grant, sorted by id                          |
-| `GET /api/subjects/:id?includeExpired=`                   | `subjects:read`       | record, grants, effective role and active permissions                         |
+| `GET /api/subjects/:id?includeExpired=`                   | `subjects:read`       | record, grants, effective role (+ `roleSource`) and active permissions        |
 | `PUT /api/subjects/:id`                                   | `roles:write`         | `{ role?, name?, email?, reason? }` — `role: null` clears the stored role     |
 | `GET /api/grants?subject=&permission=&includeExpired=`    | `grants:read`         | grants by subject, by permission, both, or all                                |
 | `POST /api/grants`                                        | `grants:write`        | `{ subject, permission, reason?, expiresAt? }` — `201` created, `200` existed |
@@ -86,9 +87,15 @@ the actor of every write is the authenticated principal, never a body field.
 | `POST /api/me/relation`                                   | (a session)           | `{ relation, object }` → the caller's (`user:{id}`) `{ allowed, path }`       |
 | `GET /config`                                             | (a session)           | SPA bootstrap: title, readonly, the principal and the actions it may run      |
 
-- **The playground** checks a stored subject (its stored role and grants), a bare `role` (no subject,
-  no grants), both (the role is the provider's; a stored role still wins) or neither (a guest). A
-  denial is `200` with `allowed: false`.
+- **The playground** checks a subject (its grants, and its stored role or the provider's from
+  `lookupSubject`), a bare `role` (no subject, no grants), both (the role is the provider's; a stored
+  role still wins unless `roleSource` is `"external"`) or neither (a guest). A denial is `200` with
+  `allowed: false`.
+- **Role sources** (ADR 0014): subject rows and details carry `effectiveRole` and
+  `roleSource: "stored" | "provider" | "default"` (what decided it), as do `/api/me`, the check
+  results and `/config`'s `principal`. `/config` and `GET /api/catalog` report the engine's
+  `roleSource` (`"stored"` or `"external"`). With `"external"`, `PUT /api/subjects/:id` with a `role`
+  (even `null`) is `409 ROLES_EXTERNAL` and writes nothing; name / email updates still work.
 - **The runtime routes** (`/api/me`, `/api/me/check`) need only an authenticated principal and never
   reach the authorization provider. `/api/me/check` is advisory — `data` comes from the caller — so
   enforce on the server with the engine or a guard.
@@ -105,6 +112,7 @@ Errors are JSON `{ error, code, … }`, mapped **by name** (so a class from anot
 | `ForbiddenError`, an action not authorized     | 403                | `FORBIDDEN`                           |
 | `HookDeniedError` (a `before` hook)            | its `status` (403) | `HOOK_DENIED`                         |
 | `NotFoundError`                                | 404                | `NOT_FOUND`                           |
+| `ExternalRolesError`, a role change, external  | 409                | `ROLES_EXTERNAL`                      |
 | `ReadonlyError`, a write on a readonly panel   | 423                | `READONLY`                            |
 | `RelationSchemaError` (ReBAC)                  | 400                | `INVALID_RELATION`                    |
 | `RelationDepthError` (a chain past `maxDepth`) | 422                | `RELATION_DEPTH`                      |

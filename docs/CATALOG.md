@@ -53,9 +53,23 @@ in `roles`, a role has no rules, or the guest role is a manager role.
 Reordering `roles` therefore changes who resolves to what. Add a role at the position that matches
 its privilege, not at the end.
 
-The effective role of a subject is, in order: the role stored with `perms.setRole()`, then the role
-the auth provider reports (through the rule above), then `defaultRole`. A request without a subject
-is the `guestRole`. The guest role can't be stored for a subject (`UnknownRoleError`).
+### Role resolution
+
+The effective role of a subject depends on who owns roles, the engine's `roleSource` (ADR 0014):
+
+| Step | `roleSource: "stored"` (default)       | `roleSource: "external"`        | Reported as  |
+| ---- | -------------------------------------- | ------------------------------- | ------------ |
+| 1    | the role stored with `perms.setRole()` | — (stored roles are ignored)    | `"stored"`   |
+| 2    | the role the identity carries          | the role the identity carries   | `"provider"` |
+| 3    | else `lookupSubject(id)`'s role        | else `lookupSubject(id)`'s role | `"provider"` |
+| 4    | else `defaultRole`                     | else `defaultRole`              | `"default"`  |
+
+Steps 2–3 go through the rule above (several roles → the most privileged known one; none known →
+step 4). The lookup runs only when the identity has no `role` key (a bare id, or `{ id }`); `role:
+null` means "the provider says none". A request without a subject is the `guestRole` (no
+`roleSource`). The guest role can't be stored for a subject (`UnknownRoleError`), and with
+`roleSource: "external"` no role can (`ExternalRolesError`). See
+[AUTH.md](./AUTH.md#who-owns-roles) for wiring `lookupSubject` to your auth library.
 
 ## Assignable permissions
 

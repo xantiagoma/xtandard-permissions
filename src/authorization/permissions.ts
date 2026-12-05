@@ -12,7 +12,7 @@
 import type { Principal } from "@xtandard/kit/auth";
 import type { AuthorizationProvider, AuthorizeInput } from "@xtandard/kit/authorization";
 import { delegatedAuthorization } from "@xtandard/kit/authorization/delegated";
-import { subjectOf } from "../auth-provider/kit.ts";
+import { identityOf, subjectOf } from "../auth-provider/kit.ts";
 import type { SubjectIdentity } from "../catalog.ts";
 import type { AnyPermissions } from "../engine.ts";
 
@@ -44,9 +44,14 @@ export interface PermissionsAuthorizationOptions<Action extends string, Resource
  */
 export function principalIdentity(principal: Principal): SubjectIdentity {
   const attached = subjectOf(principal);
+  const reported = identityOf(principal);
   const out: SubjectIdentity = { id: principal.id, role: principal.roles ?? null };
   if (attached && attached.id === principal.id) {
-    out.role = attached.role;
+    // The provider's own role (not the resolved one), so the engine reports its true roleSource.
+    if (!reported || reported.id !== principal.id) out.role = attached.role;
+    else if (reported.role === undefined)
+      delete out.role; // the engine looks it up (cached)
+    else out.role = reported.role;
     if (attached.attributes !== undefined) out.attributes = attached.attributes;
   }
   const name = attached?.name ?? principal.name;

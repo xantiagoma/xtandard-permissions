@@ -22,6 +22,8 @@ interface PermissionsAuthProvider {
   getSubject(request: Request): Promise<SubjectIdentity | null> | SubjectIdentity | null;
   /** May this subject grant, revoke, set roles? Default: its effective role is in `managerRoles`. */
   canManage?(subject: PermissionsSubject, request: Request): boolean | Promise<boolean>;
+  /** A subject by id, without a request (ADR 0014): the engine's `lookupSubject`. */
+  lookupSubject?(id: string): Promise<SubjectIdentity | null> | SubjectIdentity | null;
 }
 
 interface SubjectIdentity {
@@ -35,17 +37,67 @@ interface SubjectIdentity {
 
 The **effective role** of a subject is, in order:
 
-1. the role stored with `perms.setRole()` (the admin panel), if any;
-2. the role the provider reports, parsed by the catalog: a comma list or an array is split, unknown
-   roles are ignored, several known roles → the most privileged one;
+1. the role stored with `perms.setRole()` (the admin panel), if any — unless the engine's
+   `roleSource` is `"external"` (see [Who owns roles](#who-owns-roles));
+2. the role the provider reports — with the identity, else from `lookupSubject(id)` — parsed by the
+   catalog: a comma list or an array is split, unknown roles are ignored, several known roles → the
+   most privileged one;
 3. the catalog's `defaultRole` when none is known.
 
-A request without a subject checks as the `guestRole` and gets a 401 on anything that needs a
-subject.
+Checks, snapshots and the panel report which one decided: `roleSource: "stored" | "provider" |
+"default"`. A request without a subject checks as the `guestRole` and gets a 401 on anything that
+needs a subject.
 
 Every bundled provider takes `mapRole`, which renames the library's roles before the catalog sees
 them — a map (`{ user: "member", "org:admin": "admin" }`; unmapped roles pass through) or a function
 (return `null` to drop a role) — and `canManage`, which overrides the manager check.
+
+## Who owns roles
+
+If your auth library already stores roles (better-auth's admin plugin, a JWT claim, a session
+field), tell the engine, and give it a way to read them by id:
+
+```ts
+import { createPermissions, externalRoles } from "@xtandard/permissions";
+import { betterAuthProvider } from "@xtandard/permissions/auth/better-auth";
+
+const provider = betterAuthProvider(auth, { mapRole: { user: "member" } });
+const perms = createPermissions({ catalog, storage, ...externalRoles(provider) });
+// = { roleSource: "external", lookupSubject: provider.lookupSubject }
+```
+
+- **`roleSource: "external"`**: the provider owns roles. Stored roles are ignored, `setRole()`
+  throws `ExternalRolesError` (HTTP `409 ROLES_EXTERNAL`) and the panel shows roles read-only.
+  `"stored"` (the default) keeps the 0.1 behaviour: a role set in the panel wins over the provider's.
+- **`lookupSubject(id)`**: who is `id`, according to the provider? The caller's role comes from the
+  request, but a check by id (`perms.check("user_1", …)`), the playground and the panel's subject
+  pages have no session to read: without a lookup they see `defaultRole`. It runs in both modes, only
+  when the identity carries no `role`, and its answers share the engine's per-subject cache.
+
+| Provider             | `lookupSubject`                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `betterAuthProvider` | built in: `(await auth.$context).internalAdapter.findUserById(id)`, same `mapRole` |
+| `sessionProvider`    | your `lookup: (id) => …` option (a user table, the library's admin API)            |
+| `jwtProvider`        | your `lookup: (id) => …` option (a token only describes its bearer)                |
+| your own             | implement `lookupSubject(id)` on the provider                                      |
+
+With better-auth the engine usually exists before the auth instance (the server plugin takes it),
+so wire the lookup lazily:
+
+```ts
+const perms = createPermissions({
+  catalog,
+  storage,
+  roleSource: "external",
+  lookupSubject: (id) => provider.lookupSubject(id),
+});
+const auth = betterAuth({ plugins: [admin(), permissions({ engine: perms })] });
+const provider = betterAuthProvider(auth);
+```
+
+A lookup that throws fails the check (a 500, never an allow); the panel's subject list logs it and
+shows the subject's default role. With `roleSource: "organization"`, `betterAuthProvider`'s lookup
+returns no role: an organization role needs the session's active organization.
 
 ### Using a provider with the panel and router
 
@@ -65,7 +117,8 @@ createFetchHandler({ permissions: perms, provider: betterAuthProvider(betterAuth
 The framework guards take the provider too: `requirePermission(perms, "billing.refund", { provider })`
 ([HTTP_API.md](./HTTP_API.md#framework-adapters)).
 
-- The principal is `{ id, name, email, roles: [effectiveRole], metadata: { subject } }`.
+- The principal is `{ id, name, email, roles: [effectiveRole], metadata: { subject, identity } }`
+  (`identity` is what the provider reported; `identityOf(principal)` reads it).
 - Mutating panel actions (`grants:write`, `roles:write`) need `canManage`. Read actions (catalog,
   subjects, grants, history, the check playground) need `canRead`, which defaults to `canManage`:
   the panel lists every subject's grants. Pass `toKitAuth(provider, perms, { canRead })` to open the
@@ -138,7 +191,10 @@ responses. It imports nothing from the server at runtime.
 - `roleSource: "user"` (default): the admin plugin's `user.role`.
 - `roleSource: "organization"`: the caller's member role in `session.activeOrganizationId` (needs the
   organization plugin; without an active organization the role is `defaultRole`). The subject is
-  still the user; `activeOrganizationId` is in `attributes`.
+  still the user; `activeOrganizationId` is in `attributes`. (This option picks where better-auth's
+  role comes from; the engine's `roleSource` decides who owns roles.)
+- `provider.lookupSubject(id)` reads the user server-side (no headers) for the engine's
+  `lookupSubject`: see [Who owns roles](#who-owns-roles).
 
 ## Auth.js
 
@@ -249,6 +305,8 @@ jwtProvider({
   `map(claims, request)` to read anything else; return `null` to treat a valid token as anonymous.
 - An invalid, expired or wrongly-signed token is **no session** (401 / guest), never a 500. A JWKS
   endpoint that times out is a 500: it says nothing about the caller.
+- `lookup: (id) => …` gives the provider a `lookupSubject` (roles split and mapped like the claims'),
+  for subjects other than the token's bearer: see [Who owns roles](#who-owns-roles).
 
 ## Writing your own provider
 

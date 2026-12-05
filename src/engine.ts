@@ -3,7 +3,8 @@
  *
  * Writes (grant, revoke, role assignment, subject records) go to the storage
  * under the `perm/` key root (ADR 0003) and fire the hooks. Checks load the
- * subject's stored role and grants (async, cached per subject), then evaluate
+ * subject's stored role and grants (async, cached per subject), resolve the
+ * effective role from the `roleSource` (ADR 0014), then evaluate
  * the catalog's rules **synchronously** with `@xtandard/lib/policy/permix`
  * (ADR 0005).
  *
@@ -27,6 +28,7 @@ import type { PermissionsCatalog, PermissionsSubject, SubjectIdentity } from "./
 
 export type { SubjectIdentity } from "./catalog.ts";
 import {
+  ExternalRolesError,
   NoSubjectError,
   ReadonlyError,
   UnknownPermissionError,
@@ -76,6 +78,8 @@ import {
   type ListQuery,
   type PermissionsSnapshot,
   type RevokeInput,
+  type RoleSource,
+  type RoleSourceMode,
   type SetRoleInput,
   type SubjectRecord,
   type UpsertSubjectInput,
@@ -101,7 +105,8 @@ export interface PermissionsOptions<
   /** Receives errors thrown by `after` hooks. Default: a prefixed `console.warn`. */
   onHookError?: HookErrorReporter;
   /**
-   * Per-subject cache of the stored role and grants used by checks. Entries expire after `ttlMs`
+   * Per-subject cache of the stored role and grants used by checks (and of `lookupSubject`
+   * results). Entries expire after `ttlMs`
    * (default 5 000), are dropped on this engine's writes and, when the storage is watchable, on
    * every change it reports. `false` disables it (every check reads the storage).
    */
@@ -114,7 +119,29 @@ export interface PermissionsOptions<
   logger?: { warn(message: string, error?: unknown): void };
   /** ReBAC tuning (the catalog's `relations`): `maxDepth` of checks and listing walks. */
   relations?: RelationsOptions;
+  /**
+   * Who owns roles (ADR 0014). `"stored"` (default, the 0.1 behaviour): a role set with
+   * `setRole()` wins over the auth provider's. `"external"`: the auth provider owns roles; stored
+   * roles are ignored and `setRole()` throws {@link ExternalRolesError}.
+   */
+  roleSource?: RoleSourceMode;
+  /**
+   * Resolve a subject by id when a check (or the panel) only has the id, not a session: returns
+   * the auth provider's identity (`role`, `name`, `email`). Used in both role-source modes, only
+   * when the identity passed carries no `role`; cached with the per-subject cache. Needed for the
+   * panel to show the provider's role of subjects other than the caller. Every bundled auth
+   * provider can supply one (`provider.lookupSubject`).
+   */
+  lookupSubject?: SubjectLookup | undefined;
 }
+
+/**
+ * Looks a subject up by id in the auth provider (see {@link PermissionsOptions.lookupSubject}).
+ * `null` = unknown subject (the catalog's `defaultRole` applies). A throw fails the check.
+ */
+export type SubjectLookup = (
+  id: string,
+) => SubjectIdentity | null | undefined | Promise<SubjectIdentity | null | undefined>;
 
 /** A subject id, an identity, or `null` / `undefined` for a guest (no session). */
 export type SubjectInput = string | SubjectIdentity | null | undefined;
@@ -170,8 +197,15 @@ export interface SubjectView<R extends string = string, P extends string = strin
   id: string;
   /** The stored record, `null` when the subject has none. */
   record: SubjectRecord | null;
-  /** The stored role assignment when it is a known, assignable role; else `null`. */
+  /**
+   * The stored role assignment when it is a known, assignable role; else `null`. Ignored by checks
+   * when the engine's `roleSource` is `"external"`.
+   */
   role: R | null;
+  /** The role checks use: see {@link roleSource} for what decided it. */
+  effectiveRole: R;
+  /** Which source decided {@link effectiveRole}. */
+  roleSource: RoleSource;
   /** The subject's grants (non-expired unless `includeExpired`). */
   grants: Grant<P>[];
 }
@@ -179,8 +213,12 @@ export interface SubjectView<R extends string = string, P extends string = strin
 /** One row of `listSubjects()`. */
 export interface SubjectSummary {
   id: string;
-  /** The stored role assignment, if any. */
+  /** The stored role assignment, if any (ignored by checks when `roleSource` is `"external"`). */
   role: string | null;
+  /** The role checks use (the stored role, the auth provider's, or `defaultRole`). */
+  effectiveRole: string;
+  /** Which source decided {@link effectiveRole}. */
+  roleSource: RoleSource;
   name?: string;
   email?: string;
   /** Stored grants (expired ones included). */
@@ -201,6 +239,8 @@ export interface Permissions<
   readonly catalog: PermissionsCatalog<D, R, P, X, S>;
   readonly storage: PermissionsStorage;
   readonly readonly: boolean;
+  /** Who owns roles: `"stored"` (default) or `"external"` (the auth provider; ADR 0014). */
+  readonly roleSource: RoleSourceMode;
 
   /**
    * Grant a permission. Idempotent: re-granting returns the existing grant with `created: false`
@@ -220,12 +260,19 @@ export interface Permissions<
   /**
    * Store a role assignment (overrides the auth provider's role); `role: null` clears it.
    *
-   * @throws {UnknownRoleError} not one of `roles`, or the guest role.
+   * @throws {UnknownRoleError} not one of `roles`, or the guest role. {@link ExternalRolesError}
+   * when `roleSource` is `"external"` (the auth provider owns roles).
    */
   setRole(input: SetRoleInput<R>): Promise<SetRoleResult>;
-  /** A subject's stored record and grants (an empty view when nothing is stored). */
+  /**
+   * A subject's stored record and grants (an empty view when nothing is stored), with its effective
+   * role and the source that decided it (the auth provider's role comes from `lookupSubject`).
+   */
   getSubject(id: string, options?: { includeExpired?: boolean }): Promise<SubjectView<R, P>>;
-  /** Every subject with a record or a grant, sorted by id. */
+  /**
+   * Every subject with a record or a grant, sorted by id, with effective roles. A failing
+   * `lookupSubject` is logged and reported as `roleSource: "default"` (the list still loads).
+   */
   listSubjects(): Promise<SubjectSummary[]>;
   /** Create or update a subject's display fields (`null` clears one). Keeps the stored role. */
   upsertSubject(input: UpsertSubjectInput): Promise<SubjectRecord>;
@@ -332,6 +379,11 @@ export function createPermissions<
   const cacheEnabled = options.cache !== false;
   const cacheTtl = (options.cache ? options.cache.ttlMs : undefined) ?? 5_000;
   const cacheMax = (options.cache ? options.cache.max : undefined) ?? 10_000;
+  const roleSource: RoleSourceMode = options.roleSource ?? "stored";
+  if (roleSource !== "stored" && roleSource !== "external") {
+    throw new TypeError(`createPermissions: roleSource must be "stored" or "external"`);
+  }
+  const lookupSubject = options.lookupSubject;
   const ids = createIdGenerator({ format: "ulid-lower22" });
   const nowIso = () => new Date(now()).toISOString();
   const active = (grant: Grant) =>
@@ -375,6 +427,8 @@ export function createPermissions<
   // --- subject cache --------------------------------------------------------------------------
 
   const cache = new Map<string, CacheEntry>();
+  /** `lookupSubject` results: same TTL, size bound and invalidation as {@link cache}. */
+  const lookups = new Map<string, { identity: Promise<SubjectIdentity | null>; at: number }>();
   const generations = new Map<string, number>();
   const inflight = new Map<string, Promise<CacheEntry>>();
   let unwatch: (() => void) | null = null;
@@ -383,11 +437,13 @@ export function createPermissions<
   const invalidate = (subject?: string) => {
     if (subject === undefined) {
       cache.clear();
+      lookups.clear();
       inflight.clear();
       for (const key of generations.keys()) generations.set(key, (generations.get(key) ?? 0) + 1);
       return;
     }
     cache.delete(subject);
+    lookups.delete(subject);
     inflight.delete(subject);
     generations.set(subject, (generations.get(subject) ?? 0) + 1);
   };
@@ -457,31 +513,106 @@ export function createPermissions<
       ? record.role
       : null;
 
+  /** The provider's identity of `id` from `lookupSubject` (cached; `null` without one). */
+  function lookup(id: string): Promise<SubjectIdentity | null> {
+    if (!lookupSubject) return Promise.resolve(null);
+    const cached = cacheEnabled ? lookups.get(id) : undefined;
+    if (cached && now() - cached.at < cacheTtl) return cached.identity;
+    const identity = Promise.resolve()
+      .then(() => lookupSubject(id))
+      .then((found) => (found && typeof found === "object" ? found : null));
+    if (cacheEnabled) {
+      // Kept until invalidated (a write, a watch event) or expired; a failure is not kept.
+      lookups.delete(id);
+      lookups.set(id, { identity, at: now() });
+      while (lookups.size > cacheMax) lookups.delete(lookups.keys().next().value as string);
+      identity.catch(() => {
+        if (lookups.get(id)?.identity === identity) lookups.delete(id);
+      });
+    }
+    return identity;
+  }
+
+  /** True when a raw provider role names a known, non-guest role (else `defaultRole` applies). */
+  const knownRole = (raw: SubjectIdentity["role"]): boolean => {
+    const candidates =
+      typeof raw === "string" ? raw.split(",").map((s) => s.trim()) : Array.isArray(raw) ? raw : [];
+    return candidates.some((c) => catalog.isRole(c) && c !== catalog.guestRole);
+  };
+
+  interface RoleDecision {
+    role: R;
+    source: RoleSource;
+    /** The `lookupSubject` result, when it was consulted. */
+    looked: SubjectIdentity | null;
+  }
+
+  /**
+   * The effective role (ADR 0014). `external`: the provider's role (passed with the identity, else
+   * looked up), else `defaultRole`. `stored`: the stored role, else the same. The lookup runs only
+   * when the identity carries no `role` (`null` means "the provider says none": no lookup).
+   */
+  async function decideRole(
+    id: string,
+    record: SubjectRecord | null,
+    identity: SubjectIdentity | null,
+    lookupFailed?: (error: unknown) => SubjectIdentity | null,
+  ): Promise<RoleDecision> {
+    if (roleSource === "stored") {
+      const stored = storedRole(record);
+      if (stored !== null) return { role: stored, source: "stored", looked: null };
+    }
+    let looked: SubjectIdentity | null = null;
+    let raw = identity?.role;
+    if (raw === undefined) {
+      looked = lookupFailed ? await lookup(id).catch(lookupFailed) : await lookup(id);
+      raw = looked?.role;
+    }
+    return knownRole(raw)
+      ? { role: catalog.effectiveRole(raw), source: "provider", looked }
+      : { role: catalog.defaultRole, source: "default", looked };
+  }
+
   interface Resolved {
     id: string | null;
     role: R;
+    /** `undefined` for a guest. */
+    roleSource: RoleSource | undefined;
     user: PermissionsSubject | undefined;
     grants: Grant<P>[];
   }
 
   async function resolve(input: SubjectInput): Promise<Resolved> {
     if (input === null || input === undefined) {
-      return { id: null, role: catalog.guestRole, user: undefined, grants: [] };
+      return {
+        id: null,
+        role: catalog.guestRole,
+        roleSource: undefined,
+        user: undefined,
+        grants: [],
+      };
     }
     const identity: SubjectIdentity = typeof input === "string" ? { id: input } : input;
     const id = requireSubjectId(identity.id);
     const entry = await load(id);
-    const role = storedRole(entry.record) ?? catalog.effectiveRole(identity.role ?? null);
-    const name = identity.name ?? entry.record?.name;
-    const email = identity.email ?? entry.record?.email;
+    const { role, source, looked } = await decideRole(id, entry.record, identity);
+    const name = identity.name ?? entry.record?.name ?? looked?.name;
+    const email = identity.email ?? entry.record?.email ?? looked?.email;
+    const attributes = identity.attributes ?? looked?.attributes;
     const user: PermissionsSubject = {
       id,
       role,
       ...(name !== undefined ? { name } : {}),
       ...(email !== undefined ? { email } : {}),
-      ...(identity.attributes !== undefined ? { attributes: identity.attributes } : {}),
+      ...(attributes !== undefined ? { attributes } : {}),
     };
-    return { id, role, user, grants: entry.grants.filter(active) as Grant<P>[] };
+    return {
+      id,
+      role,
+      roleSource: source,
+      user,
+      grants: entry.grants.filter(active) as Grant<P>[],
+    };
   }
 
   async function buildAbility(
@@ -501,7 +632,13 @@ export function createPermissions<
       path: string,
       explanation: CheckResult<R, P>["explanation"],
     ): CheckResult<R, P> => {
-      const base = { path, subject: resolved.id, role: ability.role, explanation };
+      const base = {
+        path,
+        subject: resolved.id,
+        role: ability.role,
+        ...(resolved.roleSource !== undefined ? { roleSource: resolved.roleSource } : {}),
+        explanation,
+      };
       if (catalog.directGrants && resolved.id !== null && ability.permissions.has(path as P)) {
         return { ...base, allowed: true, reason: "grant" };
       }
@@ -606,6 +743,7 @@ export function createPermissions<
   }
 
   async function setRole(input: SetRoleInput<R>): Promise<SetRoleResult> {
+    if (roleSource === "external") throw new ExternalRolesError();
     assertWritable("set role");
     const subject = requireSubjectId(input?.subject);
     const role = input.role;
@@ -726,9 +864,17 @@ export function createPermissions<
   ): Promise<SubjectView<R, P>> {
     const subject = requireSubjectId(id);
     const { record, grants } = await readSubject(subject);
+    const { role, source } = await decideRole(subject, record, null);
     const shown = (opts.includeExpired ? grants : grants.filter(active)) as Grant<P>[];
     shown.sort((a, b) => (a.permission < b.permission ? -1 : a.permission > b.permission ? 1 : 0));
-    return { id: subject, record, role: storedRole(record), grants: shown };
+    return {
+      id: subject,
+      record,
+      role: storedRole(record),
+      effectiveRole: role,
+      roleSource: source,
+      grants: shown,
+    };
   }
 
   async function listSubjects(): Promise<SubjectSummary[]> {
@@ -752,16 +898,26 @@ export function createPermissions<
       }),
     );
     const ids = [...new Set([...records.keys(), ...counts.keys()])].sort();
-    return ids.map((id) => {
-      const record = records.get(id);
-      return {
-        id,
-        role: record?.role ?? null,
-        ...(record?.name !== undefined ? { name: record.name } : {}),
-        ...(record?.email !== undefined ? { email: record.email } : {}),
-        grantCount: counts.get(id) ?? 0,
-      };
-    });
+    return Promise.all(
+      ids.map(async (id) => {
+        const record = records.get(id) ?? null;
+        const { role, source, looked } = await decideRole(id, record, null, (error) => {
+          logger.warn(`lookupSubject("${id}") failed; listing its default role`, error);
+          return null;
+        });
+        const name = record?.name ?? looked?.name;
+        const email = record?.email ?? looked?.email;
+        return {
+          id,
+          role: record?.role ?? null,
+          effectiveRole: role,
+          roleSource: source,
+          ...(name !== undefined ? { name } : {}),
+          ...(email !== undefined ? { email } : {}),
+          grantCount: counts.get(id) ?? 0,
+        };
+      }),
+    );
   }
 
   async function history(query: HistoryQuery = {}): Promise<HistoryPage> {
@@ -804,6 +960,7 @@ export function createPermissions<
     catalog,
     storage,
     readonly,
+    roleSource,
     grant,
     revoke,
     list,
@@ -822,7 +979,12 @@ export function createPermissions<
       const permissions = [
         ...new Set(resolved.grants.map((grant) => grant.permission).filter(catalog.isAssignable)),
       ].sort();
-      return { subject: { id: resolved.id, role: resolved.role }, permissions };
+      const who = {
+        id: resolved.id,
+        role: resolved.role,
+        ...(resolved.roleSource !== undefined ? { roleSource: resolved.roleSource } : {}),
+      };
+      return { subject: who, permissions };
     },
     invalidate,
     async close() {

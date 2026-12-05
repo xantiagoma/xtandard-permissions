@@ -160,7 +160,9 @@ Usage:
   npx @xtandard/permissions <command> …     # or: bunx @xtandard/permissions …
 
 Commands:
-  serve [--port <n>]                Run the admin panel + HTTP API (no Docker).
+  serve [--port <n>] [--role-source stored|external]
+                                    Run the admin panel + HTTP API (no Docker). external: the
+                                    auth provider owns roles (role changes refused, 409).
   check --path <path> [--subject <id>] [--role <role>] [--data '<json>']
                                     Print the decision with reasons (exit 2 when denied).
                                     No --subject: a guest (or --role alone: the bare role).
@@ -215,6 +217,7 @@ Environment variables
     TITLE                       Navbar wordmark.
     LOGO_URL                    Logo image URL.
     READONLY        1|true      Block grants and role changes (423).
+    PERMISSIONS_ROLE_SOURCE     stored|external (or --role-source; default stored).
     AUTH_MODE       none|basic  Authentication mode (default none).
     AUTH_USERNAME   admin       Username for basic auth.
     AUTH_ROLE       admin       Panel role of that user (viewer | manager | admin).
@@ -567,6 +570,10 @@ async function serve(input: {
   flags: Record<string, string | boolean>;
 }): Promise<number> {
   const portFlag = str(input.flags.port);
+  const roleSource = str(input.flags["role-source"]) || env("PERMISSIONS_ROLE_SOURCE") || "stored";
+  if (roleSource !== "stored" && roleSource !== "external") {
+    throw new UsageError(`--role-source must be "stored" or "external", got "${roleSource}"`);
+  }
   const { createFetchHandler } = await import("./server/create-fetch-handler.ts");
   const { DEFAULT_ROLE_POLICY } = await import("./authorization/roles.ts");
   const { isMutatingAction } = await import("./authorization/contract.ts");
@@ -587,6 +594,7 @@ async function serve(input: {
         title: title ?? "@xtandard/permissions",
         ...(logoUrl ? { logoUrl } : {}),
         readonly,
+        roleSource,
         auth,
         authorization,
       }),
@@ -595,6 +603,7 @@ async function serve(input: {
         env: withDriver(input.storageDriver),
         allowed: STORAGE_DRIVERS,
       })}`,
+      `roles: ${roleSource === "external" ? "external (owned by the auth provider)" : "stored"}`,
     ],
   });
 }

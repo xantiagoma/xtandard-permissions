@@ -41,6 +41,7 @@ const standaloneProc = Bun.spawn(["bun", "run", "apps/standalone/src/index.ts"],
     PERMISSIONS_CATALOG: "",
     STORAGE_DRIVER: "",
     AUTH_MODE: "",
+    PERMISSIONS_ROLE_SOURCE: "external",
   },
   stdout: "pipe",
   stderr: "pipe",
@@ -91,6 +92,28 @@ test("serve grants and checks through the API", async () => {
     body: JSON.stringify({ subject: "u1", path: "billing.refund" }),
   });
   expect(((await check.json()) as { allowed: boolean }).allowed).toBe(true);
+});
+
+test("serve defaults to stored roles", async () => {
+  await waitForServer(`${BASE}/healthcheck`);
+  const config = (await (await fetch(`${BASE}/config`, { headers: admin })).json()) as {
+    roleSource: string;
+  };
+  expect(config.roleSource).toBe("stored");
+});
+
+test("PERMISSIONS_ROLE_SOURCE=external: roles are the provider's, role changes 409", async () => {
+  const base = `http://localhost:${STANDALONE_PORT}`;
+  await waitForServer(`${base}/healthcheck`);
+  const config = (await (await fetch(`${base}/config`)).json()) as { roleSource: string };
+  expect(config.roleSource).toBe("external");
+  const put = await fetch(`${base}/api/subjects/u1`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ role: "admin" }),
+  });
+  expect(put.status).toBe(409);
+  expect(((await put.json()) as { code: string }).code).toBe("ROLES_EXTERNAL");
 });
 
 test("the standalone app serves the example catalog on memory storage", async () => {

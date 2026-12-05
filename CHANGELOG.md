@@ -3,6 +3,36 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## Unreleased
+
+### 🚀 Enhancements
+
+- **engine:** `roleSource: "stored" | "external"` — who owns roles. `"external"` hands them to the
+  auth provider: stored roles are ignored and `setRole()` throws the new `ExternalRolesError`
+  (HTTP `409 ROLES_EXTERNAL`). `"stored"` (default) is the 0.1 behaviour (ADR 0014).
+- **engine:** `lookupSubject(id)` — the provider's identity of a subject when a check or the panel
+  only has its id; cached with the per-subject cache. Checks, `snapshot()`, `getSubject()` and
+  `listSubjects()` report `roleSource: "stored" | "provider" | "default"` (and the subject views
+  `effectiveRole`).
+- **auth:** `PermissionsAuthProvider.lookupSubject?(id)`; `betterAuthProvider` implements it with
+  `internalAdapter.findUserById`; `sessionProvider` / `jwtProvider` take a `lookup` option;
+  `externalRoles(provider)` wires both engine options; `identityOf(principal)`.
+- **server:** `/config` and `GET /api/catalog` expose `roleSource`; subject endpoints, `/api/me`, the
+  playground and `/config`'s principal report the provider's role and its source.
+- **ui:** roles show their source ("stored", "from auth provider", "default — provider role
+  unknown"); in external mode **Change role** is hidden everywhere.
+- **cli:** `serve --role-source external` / `PERMISSIONS_ROLE_SOURCE`.
+
+### Migration
+
+- Apps whose auth library owns roles (e.g. better-auth's admin plugin) and that wrapped
+  authorization to deny `roles:write`, or vetoed `role.set` in a `before` hook, can drop that and
+  set `roleSource: "external"` plus `lookupSubject` (`...externalRoles(provider)`).
+- Give the engine a `lookupSubject` (stored mode too) so the panel and checks by id see the
+  provider's role instead of `defaultRole`.
+- `SubjectView` / `SubjectSummary` have new required `effectiveRole` and `roleSource` fields: code
+  that builds them by hand (test doubles) needs them.
+
 ## v0.1.0
 
 The first release: an embeddable permissions service as a library, built on

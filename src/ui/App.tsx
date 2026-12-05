@@ -70,8 +70,13 @@ export interface ShellContext {
   go: (path: string, params?: Record<string, string>) => void;
   /** The principal may run `action` (always `true` when `/config` lists no actions). */
   can: (action: PanelAction) => boolean;
-  /** `can(action)` and the panel is not read-only: show the write UI. */
+  /**
+   * `can(action)` and the panel is not read-only: show the write UI. `roles:write` is also `false`
+   * when the auth provider owns roles (`roleSource: "external"`).
+   */
   canWrite: (action: "grants:write" | "roles:write" | "relationships:write") => boolean;
+  /** The auth provider owns roles (`roleSource: "external"`): roles are read-only here. */
+  externalRoles: boolean;
 }
 
 /** The path of a subject's detail view. */
@@ -105,8 +110,9 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
   const config = shell.config as PanelConfig;
   const { readonly } = shell;
   const can = (action: PanelAction) => !config.allowed || config.allowed.includes(action);
+  const externalRoles = config.roleSource === "external";
   const canWrite = (action: "grants:write" | "roles:write" | "relationships:write") =>
-    !readonly && can(action);
+    !readonly && can(action) && !(action === "roles:write" && externalRoles);
   const go = useShellNav();
   // The Relationships tab only for catalogs that declare relations (ReBAC).
   const catalog = useQuery({
@@ -124,7 +130,7 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
     label,
     match,
   }));
-  const ctx: ShellContext = { config, readonly, go, can, canWrite };
+  const ctx: ShellContext = { config, readonly, go, can, canWrite, externalRoles };
 
   const principal = config.principal ? (
     <span

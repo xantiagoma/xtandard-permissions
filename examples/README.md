@@ -24,7 +24,7 @@ seeded by [`shared/users.ts`](./shared/users.ts)):
 | [`express/`](./express)                 | The same with Express 5 (panel mounted **before** the body parser).                                              |
 | [`bun/`](./bun)                         | No framework: `Bun.serve` routes, `requirePermission(…)(handler)`.                                               |
 | [`next/`](./next)                       | Next.js App Router: `toNextHandler` catch-all, `withPermission` route handlers, a server component → `<Can>`.    |
-| [`better-auth/`](./better-auth)         | A real `betterAuth()` with the admin plugin + the permissions server and client plugins: sign up, grant, check.  |
+| [`better-auth/`](./better-auth)         | A real `betterAuth()` with the admin plugin + the permissions server and client plugins; better-auth owns roles. |
 | [`react-app/`](./react-app)             | Vite + React: `PermissionsProvider`, `useCan`, `<Can>` over the `/api/me` snapshot, `<PermissionsDashboard>`.    |
 | [`jwt/`](./jwt)                         | `jwtProvider` + `toKitAuth` protecting the panel (admins write, editors read) and routes; bad tokens → 401.      |
 | [`storage-drivers/`](./storage-drivers) | One grant scenario over memory / file / SQLite / libSQL / Postgres (PGlite) / unstorage (+ Redis).               |

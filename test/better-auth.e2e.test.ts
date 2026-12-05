@@ -12,6 +12,7 @@ import { betterAuthProvider } from "../src/auth-provider/better-auth.ts";
 import { toKitAuth } from "../src/auth-provider/kit.ts";
 import { permissionsClient } from "../src/better-auth/client.ts";
 import { permissions } from "../src/better-auth/server.ts";
+import { createFetchHandler } from "../src/server/create-fetch-handler.ts";
 import { createTestPermissions } from "../src/testing.ts";
 import { catalog, rebacCatalog } from "./fixtures.ts";
 
@@ -89,7 +90,10 @@ describe("better-auth plugin, end to end", () => {
     expect(await me.json()).toEqual({
       subject: { id: member.id, role: "member", name: "Member", email: "member@example.com" },
       canManage: false,
-      snapshot: { subject: { id: member.id, role: "member" }, permissions: [] },
+      snapshot: {
+        subject: { id: member.id, role: "member", roleSource: "provider" },
+        permissions: [],
+      },
     });
     const adminMe = (await (await call(s.auth, "/permissions/me", adminUser.cookie)).json()) as {
       subject: { role: string };
@@ -343,5 +347,68 @@ describe("better-auth plugin: /permissions/relation (ReBAC)", () => {
       object: "doc:1",
     });
     expect(anonymous.status).toBe(401);
+  });
+});
+
+describe("better-auth: external roles (ADR 0014)", () => {
+  test("an admin-plugin admin shows as admin in GET /api/subjects/:id via lookupSubject", async () => {
+    // The engine is built before the auth instance (the plugin needs it): wire the lookup lazily.
+    let provider: ReturnType<typeof betterAuthProvider> | undefined;
+    const { perms } = createTestPermissions({
+      catalog,
+      roleSource: "external",
+      lookupSubject: (id) => provider!.lookupSubject(id),
+    });
+    const auth = betterAuth({
+      baseURL: BASE,
+      secret: "a-test-secret-for-better-auth-at-least-32-chars",
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+      emailAndPassword: { enabled: true },
+      plugins: [admin(), permissions({ engine: perms, mapRole: { user: "member" } })],
+      telemetry: { enabled: false },
+    });
+    provider = betterAuthProvider(auth, { mapRole: { user: "member" } });
+    const boss = await signUp(auth as never, "boss@example.com", "Boss");
+    const ana = await signUp(auth as never, "ana@example.com", "Ana");
+    await (await auth.$context).internalAdapter.updateUser(boss.id, { role: "admin" });
+    await perms.grant({ subject: boss.id, permission: "post:moderate" });
+    await perms.grant({ subject: ana.id, permission: "post:moderate" });
+
+    const panel = createFetchHandler({ permissions: perms, provider, uiDir: "/no/such/ui" });
+    const get = (path: string, cookie = ana.cookie) =>
+      panel.fetch(new Request(`${BASE}${path}`, { headers: { cookie } }));
+    // The admin's subject, read by the admin (a manager) through the panel.
+    const detail = await get(`/api/subjects/${boss.id}`, boss.cookie);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      id: boss.id,
+      role: null,
+      effectiveRole: "admin",
+      roleSource: "provider",
+      permissions: ["post:moderate"],
+    });
+    const list = (await (await get("/api/subjects", boss.cookie)).json()) as {
+      subjects: { id: string; effectiveRole: string; roleSource: string; email?: string }[];
+    };
+    expect(list.subjects.map((x) => [x.email, x.effectiveRole, x.roleSource]).sort()).toEqual([
+      ["ana@example.com", "member", "provider"],
+      ["boss@example.com", "admin", "provider"],
+    ]);
+    // The member may not use the panel; the admin may not set roles here.
+    expect((await get(`/api/subjects/${boss.id}`)).status).toBe(403);
+    const put = await panel.fetch(
+      new Request(`${BASE}/api/subjects/${ana.id}`, {
+        method: "PUT",
+        headers: { cookie: boss.cookie, "content-type": "application/json" },
+        body: JSON.stringify({ role: "admin" }),
+      }),
+    );
+    expect(put.status).toBe(409);
+    expect(((await put.json()) as { code: string }).code).toBe("ROLES_EXTERNAL");
+    // Checks by id see the provider's role too.
+    expect(await perms.check(boss.id, "post.delete")).toMatchObject({
+      allowed: true,
+      roleSource: "provider",
+    });
   });
 });

@@ -26,6 +26,54 @@ export interface PermissionsAuthProvider {
    * the role is one of the catalog's `managerRoles`.
    */
   canManage?(subject: PermissionsSubject, request: Request): boolean | Promise<boolean>;
+  /**
+   * Look a subject up by id, without a request (ADR 0014): the provider's identity, with the role
+   * as `getSubject` would report it, or `null` for an unknown id. Pass it to the engine's
+   * `lookupSubject` so checks by id and the panel see the provider's role of any subject.
+   */
+  lookupSubject?(id: string): Promise<SubjectIdentity | null> | SubjectIdentity | null;
+}
+
+/** A by-id lookup a provider can't do on its own (`sessionProvider` / `jwtProvider` `lookup`). */
+export type SubjectLookupFn = (
+  id: string,
+) => SubjectIdentity | null | undefined | Promise<SubjectIdentity | null | undefined>;
+
+/**
+ * The engine options that hand role ownership to an auth provider (ADR 0014):
+ * `{ roleSource: "external", lookupSubject }`.
+ *
+ * @example
+ * ```ts
+ * const provider = betterAuthProvider(auth);
+ * const perms = createPermissions({ catalog, storage, ...externalRoles(provider) });
+ * ```
+ */
+export function externalRoles(provider: Pick<PermissionsAuthProvider, "lookupSubject">): {
+  roleSource: "external";
+  lookupSubject: ((id: string) => Promise<SubjectIdentity | null>) | undefined;
+} {
+  const lookup = provider.lookupSubject;
+  return {
+    roleSource: "external",
+    lookupSubject: lookup ? async (id) => (await lookup.call(provider, id)) ?? null : undefined,
+  };
+}
+
+/**
+ * Wrap a user-supplied lookup like `getSubject`'s result: roles split and mapped, empty fields
+ * dropped. `null` for an unknown id.
+ * @internal
+ */
+export function mappedLookup(
+  lookup: SubjectLookupFn,
+  mapRole: RoleMapper | undefined,
+): (id: string) => Promise<SubjectIdentity | null> {
+  return async (id) => {
+    const found = await lookup(id);
+    if (!found || typeof found.id !== "string" || found.id === "") return null;
+    return identity({ ...found, role: normalizeRoles(found.role, mapRole) });
+  };
 }
 
 /**

@@ -10,6 +10,8 @@
 - The effective role is resolved as: stored role assignment (`setRole`) if present, else the role
   the auth provider reports (parsed by the catalog: unknown → `defaultRole`, several → the most
   privileged known one), else `guestRole` when there is no subject.
+- 0.2: the engine's `roleSource` can hand role ownership to the auth provider, and `lookupSubject`
+  resolves the provider's role by id (ADR 0014).
 - An empty or missing subject id is never accepted: `NoSubjectError`, never `""`.
 
 ## Consequences

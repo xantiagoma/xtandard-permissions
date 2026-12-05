@@ -4,7 +4,9 @@
  * sees, `user` → `member`) and the **permissions** server plugin
  * (`/api/auth/permissions/*`, `auth.api.grantPermission`, …), next to the
  * permissions panel and a guarded route that resolve the subject from the
- * better-auth session with `betterAuthProvider`. `index.ts` serves it;
+ * better-auth session with `betterAuthProvider`. better-auth owns the roles
+ * (`roleSource: "external"`): the engine reads any user's role by id through
+ * `provider.lookupSubject`, and the panel shows roles read-only. `index.ts` serves it;
  * `demo.ts` signs users up and drives it in-process, through the client plugin.
  */
 import { betterAuth } from "better-auth";
@@ -27,7 +29,15 @@ const mapRole = { user: "member" };
 
 /** Build the app; `baseURL` is where better-auth is served (its origin check uses it). */
 export function createApp(options: { baseURL: string; storage?: PermissionsStorage }) {
-  const perms = createPermissions({ catalog, storage: options.storage ?? createMemoryStorage() });
+  // better-auth's admin plugin owns roles: the panel can't override them, and checks by id (the
+  // panel's subject pages, `perms.check(userId, …)`) read them through the provider's lookup. The
+  // provider needs `auth`, which needs `perms`: the lookup is wired lazily.
+  const perms = createPermissions({
+    catalog,
+    storage: options.storage ?? createMemoryStorage(),
+    roleSource: "external",
+    lookupSubject: (id) => provider.lookupSubject(id),
+  });
 
   // better-auth's own tables (users, sessions, accounts) in memory; grants live in `perms`'
   // storage, so the permissions plugin needs no schema and works with any adapter.

@@ -47,6 +47,15 @@ export function subjectOf(principal: Principal | null | undefined): PermissionsS
 }
 
 /**
+ * The identity the auth provider reported for a kit principal built by {@link toKitAuth} (its raw
+ * role, before the engine resolved it), if any.
+ */
+export function identityOf(principal: Principal | null | undefined): SubjectIdentity | null {
+  const meta = principal?.metadata as { identity?: SubjectIdentity } | undefined;
+  return meta?.identity ?? null;
+}
+
+/**
  * Build the kit `auth` + `authorization` pair from a provider and the engine.
  *
  * - `auth.authenticate` → principal `{ id, name, email, roles: [effectiveRole], metadata: { subject } }`.
@@ -66,7 +75,9 @@ export function toKitAuth(
 ): KitAuth {
   const isMutating = options.isMutating ?? ((action: string) => DEFAULT_MUTATING.has(action));
 
-  const subject = async (request: Request): Promise<PermissionsSubject | null> => {
+  const caller = async (
+    request: Request,
+  ): Promise<{ subject: PermissionsSubject; identity: SubjectIdentity } | null> => {
     const found = await provider.getSubject(request);
     if (found === null || found === undefined) return null;
     if (typeof found.id !== "string" || found.id === "") {
@@ -77,8 +88,11 @@ export function toKitAuth(
     if (found.name !== undefined) out.name = found.name;
     if (found.email !== undefined) out.email = found.email;
     if (found.attributes !== undefined) out.attributes = found.attributes;
-    return out;
+    return { subject: out, identity: found };
   };
+
+  const subject = async (request: Request): Promise<PermissionsSubject | null> =>
+    (await caller(request))?.subject ?? null;
 
   const canManage = async (s: PermissionsSubject, request: Request): Promise<boolean> =>
     provider.canManage
@@ -90,9 +104,14 @@ export function toKitAuth(
 
   const auth: AuthProvider = {
     async authenticate(request) {
-      const s = await subject(request);
-      if (!s) return null;
-      const principal: Principal = { id: s.id, roles: [s.role], metadata: { subject: s } };
+      const found = await caller(request);
+      if (!found) return null;
+      const s = found.subject;
+      const principal: Principal = {
+        id: s.id,
+        roles: [s.role],
+        metadata: { subject: s, identity: found.identity },
+      };
       if (s.name !== undefined) principal.name = s.name;
       if (s.email !== undefined) principal.email = s.email;
       return principal;

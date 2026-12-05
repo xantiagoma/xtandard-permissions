@@ -9,6 +9,8 @@
  *   /            the admin panel, signed in as usr_ada (an `x-e2e-subject` header picks another caller)
  *   /readonly/   the same panel with `readonly: true` (writes hidden, 423 on write)
  *   /viewer/     a principal allowed the read actions only
+ *   /external/   `roleSource: "external"`: roles come from a stand-in auth provider directory
+ *                (`lookupSubject`), stored roles are ignored and role changes are hidden (409)
  *
  * Test-only routes (outside the panels):
  *   GET /healthcheck              → 200 (readiness probe; the main panel's own)
@@ -19,6 +21,7 @@
 
 import type { AuthProvider } from "@xtandard/kit/auth";
 import type { AuthorizationProvider } from "@xtandard/kit/authorization";
+import { createPermissions } from "../src/engine.ts";
 import { createFetchHandler } from "../src/server/create-fetch-handler.ts";
 import { createDemoEngine, DEMO_SUBJECTS } from "../scripts/seed-demo.ts";
 
@@ -57,6 +60,24 @@ const viewer = createFetchHandler({
   title,
   uiDir,
   basePath: "/viewer",
+});
+
+// The same storage, with the auth provider owning roles: a directory stands in for its users.
+const PROVIDER_ROLES: Record<string, string> = { usr_ada: "admin", usr_bruno: "editor" };
+const external = createFetchHandler({
+  permissions: createPermissions({
+    catalog: perms.catalog,
+    storage: perms.storage,
+    roleSource: "external",
+    lookupSubject: (id) => {
+      const known = DEMO_SUBJECTS.find((s) => s.id === id);
+      return known ? { id, role: PROVIDER_ROLES[id] ?? null, name: known.name } : null;
+    },
+  }),
+  auth,
+  title,
+  uiDir,
+  basePath: "/external",
 });
 
 const html = (body: string, status = 200): Response =>
@@ -133,6 +154,7 @@ Bun.serve({
     }
     if (under(url.pathname, "/readonly")) return readonlyPanel.fetch(request);
     if (under(url.pathname, "/viewer")) return viewer.fetch(request);
+    if (under(url.pathname, "/external")) return external.fetch(request);
     return main.fetch(request);
   },
 });

@@ -8,7 +8,7 @@
 import React from "react";
 import { Badge, cn, formatDateTime, Mono, relativeTime } from "@xtandard/kit/ui";
 import type { CatalogIndex } from "../lib/queries.ts";
-import type { HistoryEntry } from "../types.ts";
+import type { HistoryEntry, RoleSource } from "../types.ts";
 
 /** An edge-to-edge table inside a card. */
 export function DataTable({
@@ -85,6 +85,21 @@ export function RoleChip({
       )}
     >
       {label}
+    </span>
+  );
+}
+
+const ROLE_SOURCE_LABEL: Record<RoleSource, string> = {
+  stored: "stored",
+  provider: "from auth provider",
+  default: "default — provider role unknown",
+};
+
+/** What decided an effective role, as a short muted label. */
+export function RoleSourceLabel({ source }: { source: RoleSource }): React.ReactElement {
+  return (
+    <span className="text-xs text-muted-foreground" data-role-source={source}>
+      {ROLE_SOURCE_LABEL[source]}
     </span>
   );
 }

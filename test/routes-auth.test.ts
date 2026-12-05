@@ -110,7 +110,12 @@ describe("basic auth + roles authorization", () => {
       await panel.fetch(req("GET", "/api/config", undefined, basic("manager", "m"))),
     );
     expect(manager.allowed).toEqual(MANAGER_ACTIONS);
-    expect(manager.principal).toEqual({ id: "manager", role: "member", name: "manager" });
+    expect(manager.principal).toEqual({
+      id: "manager",
+      role: "member",
+      roleSource: "default",
+      name: "manager",
+    });
   });
 
   test("authorization runs before readonly: viewer 403, admin 423", async () => {
@@ -137,7 +142,12 @@ describe("PermissionsAuthProvider (provider option and toKitAuth)", () => {
     const config = await body(
       await panel.fetch(req("GET", "/config", undefined, as("boss:admin"))),
     );
-    expect(config.principal).toEqual({ id: "boss", role: "admin", name: "User boss" });
+    expect(config.principal).toEqual({
+      id: "boss",
+      role: "admin",
+      roleSource: "provider",
+      name: "User boss",
+    });
     expect(config.allowed).toEqual(ALL_ACTIONS);
     const member = await body(await panel.fetch(req("GET", "/config", undefined, as("u2"))));
     expect(member.allowed).toEqual([]);
@@ -194,7 +204,7 @@ describe("runtime routes (/api/me, /api/me/check)", () => {
     const me = await panel.fetch(req("GET", "/api/me", undefined, as("u1")));
     expect(me.status).toBe(200);
     expect(await body(me)).toEqual({
-      subject: { id: "u1", role: "member" },
+      subject: { id: "u1", role: "member", roleSource: "default" },
       permissions: ["post:moderate"],
     });
     const check = await panel.fetch(

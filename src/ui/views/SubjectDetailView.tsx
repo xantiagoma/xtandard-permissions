@@ -25,10 +25,11 @@ import {
   HistoryType,
   PermissionName,
   RoleChip,
+  RoleSourceLabel,
   When,
 } from "../components/perm-bits.tsx";
 import { keys, useCatalog, useWrite, type CatalogIndex } from "../lib/queries.ts";
-import type { Grant, SubjectDetail } from "../types.ts";
+import type { Grant, RoleSource, SubjectDetail } from "../types.ts";
 
 /** One subject: role, grants (who, when, why, until when), grant / revoke / set role, recent history. */
 export function SubjectDetailView({ id, ctx }: { id: string; ctx: ShellContext }) {
@@ -80,6 +81,7 @@ export function SubjectDetailView({ id, ctx }: { id: string; ctx: ShellContext }
             subject={subject}
             catalog={catalog}
             canWrite={ctx.canWrite("roles:write")}
+            external={ctx.externalRoles}
             onChange={() => setSettingRole(true)}
           />
           <SectionCard
@@ -158,18 +160,34 @@ export function SubjectDetailView({ id, ctx }: { id: string; ctx: ShellContext }
   );
 }
 
+/** Why the role is what it is, per source (and who owns roles). */
+function roleNote(source: RoleSource, external: boolean): string {
+  if (external) {
+    return source === "provider"
+      ? "Managed by the auth provider: change it there."
+      : "Managed by the auth provider, which reports no known role for this subject: the catalog's default role applies.";
+  }
+  if (source === "stored") return "Stored assignment: it overrides the auth provider's role.";
+  if (source === "provider") return "No stored role: the auth provider's role applies.";
+  return "No stored role and no known provider role: the catalog's default role applies.";
+}
+
 function RoleCard({
   subject,
   catalog,
   canWrite,
+  external,
   onChange,
 }: {
   subject: SubjectDetail;
   catalog: CatalogIndex | undefined;
   canWrite: boolean;
+  external: boolean;
   onChange: () => void;
 }) {
-  const eff = { role: subject.effectiveRole, stored: subject.role !== null };
+  // An older server sends no roleSource: a stored role, else the default.
+  const source: RoleSource = subject.roleSource ?? (subject.role !== null ? "stored" : "default");
+  const eff = { role: subject.effectiveRole, source };
   return (
     <SectionCard
       title="Role"
@@ -187,12 +205,11 @@ function RoleCard({
       }
     >
       <div className="flex flex-wrap items-center gap-3" data-testid="subject-role">
-        {eff.role ? <RoleChip role={eff.role} catalog={catalog} muted={!eff.stored} /> : null}
-        <span className="text-[13px] text-muted-foreground">
-          {eff.stored
-            ? "Stored assignment: it overrides the auth provider's role."
-            : "No stored role: the auth provider's role applies, else the catalog's default role (shown)."}
-        </span>
+        {eff.role ? (
+          <RoleChip role={eff.role} catalog={catalog} muted={eff.source === "default"} />
+        ) : null}
+        <RoleSourceLabel source={eff.source} />
+        <span className="text-[13px] text-muted-foreground">{roleNote(eff.source, external)}</span>
       </div>
     </SectionCard>
   );
