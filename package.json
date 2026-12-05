@@ -390,6 +390,26 @@
         "default": "./dist/entry-better-auth-client.cjs"
       }
     },
+    "./bridges/audit": {
+      "import": {
+        "types": "./dist/entry-bridges-audit.d.mts",
+        "default": "./dist/entry-bridges-audit.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-bridges-audit.d.cts",
+        "default": "./dist/entry-bridges-audit.cjs"
+      }
+    },
+    "./bridges/webhooks": {
+      "import": {
+        "types": "./dist/entry-bridges-webhooks.d.mts",
+        "default": "./dist/entry-bridges-webhooks.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-bridges-webhooks.d.cts",
+        "default": "./dist/entry-bridges-webhooks.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/entry-react.d.mts",
