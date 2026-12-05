@@ -17,8 +17,9 @@ reading the same session ([`src/app.ts`](./src/app.ts)).
 - **`betterAuthProvider(auth, { mapRole })`** — the same session as a `PermissionsAuthProvider`, for
   `permissionsPanel({ provider })` at `/permissions` and `requirePermission(…, { provider })` on
   `POST /api/posts/:id/publish`.
-- **`createPermissions({ roleSource: "external", lookupSubject })`** — better-auth owns the roles.
-  The engine reads any user's role by id through `provider.lookupSubject` (better-auth's
+- **`createPermissions({ ...externalRoles(betterAuthProvider(() => auth)) })`** — better-auth owns
+  the roles. The engine is built before `auth` (the plugin takes it), so the provider gets a
+  getter. The engine reads any user's role by id through `provider.lookupSubject` (better-auth's
   `internalAdapter.findUserById`), so the panel's subject pages show Ada as **admin, from auth
   provider**; the panel hides **Change role** and `PUT /permissions/api/subjects/:id` with a role
   answers `409 ROLES_EXTERNAL`. Change roles with the admin plugin (`auth.api.setRole`). See

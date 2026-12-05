@@ -14,6 +14,7 @@ export {
   betterAuthProvider,
   type BetterAuthLike,
   type BetterAuthPermissionsProvider,
+  type BetterAuthSource,
   type BetterAuthProviderOptions,
   type BetterAuthSessionLike,
 } from "./auth-provider/better-auth.ts";

@@ -81,19 +81,38 @@ const perms = createPermissions({ catalog, storage, ...externalRoles(provider) }
 | `jwtProvider`        | your `lookup: (id) => …` option (a token only describes its bearer)                |
 | your own             | implement `lookupSubject(id)` on the provider                                      |
 
-With better-auth the engine usually exists before the auth instance (the server plugin takes it),
-so wire the lookup lazily:
+### better-auth: the engine comes first
+
+In the usual better-auth setup the engine exists **before** the auth instance: the server plugin
+(`permissions({ engine })`, and a `customSession` that calls the engine) takes it, while
+`externalRoles(betterAuthProvider(auth))` would need `auth`. Pass a getter instead of the instance:
+`betterAuthProvider(() => auth)` resolves it only when a request or a lookup runs, by which time
+`auth` exists.
 
 ```ts
-const perms = createPermissions({
-  catalog,
-  storage,
-  roleSource: "external",
-  lookupSubject: (id) => provider.lookupSubject(id),
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+import { createPermissions, externalRoles } from "@xtandard/permissions";
+import { betterAuthProvider } from "@xtandard/permissions/auth/better-auth";
+import { permissions } from "@xtandard/permissions/better-auth";
+
+// 1. The provider and the engine, before `auth` exists.
+export const provider = betterAuthProvider(() => auth, { mapRole: { user: "member" } });
+export const perms = createPermissions({ catalog, storage, ...externalRoles(provider) });
+
+// 2. The auth instance, with the plugin that needs the engine.
+export const auth = betterAuth({
+  // database, emailAndPassword, …
+  plugins: [admin(), permissions({ engine: perms, mapRole: { user: "member" } })],
 });
-const auth = betterAuth({ plugins: [admin(), permissions({ engine: perms })] });
-const provider = betterAuthProvider(auth);
+
+// 3. The panel and your routes use the same provider.
+// createFetchHandler({ permissions: perms, provider })
 ```
+
+Calling the getter before `auth` is assigned (e.g. a check at import time) throws a clear error
+instead of reading `undefined`. Passing the instance (`betterAuthProvider(auth)`) still works when
+`auth` already exists.
 
 A lookup that throws fails the check (a 500, never an allow); the panel's subject list logs it and
 shows the subject's default role. With `roleSource: "organization"`, `betterAuthProvider`'s lookup
