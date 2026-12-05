@@ -167,3 +167,40 @@ export type {
 } from "./storage/contract.ts";
 export { pgListenNotify, withWatch } from "./storage/watch.ts";
 export type { PgNotificationClient, WatchSubscribe } from "./storage/watch.ts";
+
+// HTTP API: the panel handler, its route table and OpenAPI document (ADR 0008)
+export { createFetchHandler } from "./server/create-fetch-handler.ts";
+export type {
+  CreateFetchHandlerResult,
+  PermissionsPanelOptions,
+} from "./server/create-fetch-handler.ts";
+export {
+  API_ROUTES,
+  catalogPaths,
+  catalogView,
+  CONFIG_PATHS,
+  mapError,
+  serializeCheck,
+} from "./server/routes.ts";
+export type {
+  CatalogView,
+  LabeledKey,
+  PanelConfig,
+  RouteSpec,
+  RouteTag,
+  SubjectDetail,
+  SubjectList,
+} from "./server/routes.ts";
+export { buildOpenApiDocument } from "./server/openapi.ts";
+export type { OpenApiOptions } from "./server/openapi.ts";
+export type { PermissionsCorsOptions } from "./server/cors.ts";
+
+// Panel auth / authorization contracts (providers live at /auth/* and /authorization/*)
+export type { AuthProvider, Principal } from "./auth/contract.ts";
+export { ALL_ACTIONS, isMutatingAction, MUTATING_ACTIONS } from "./authorization/contract.ts";
+export type {
+  AuthorizationProvider,
+  AuthorizeInput,
+  PermissionsAction,
+  PermissionsResource,
+} from "./authorization/contract.ts";
