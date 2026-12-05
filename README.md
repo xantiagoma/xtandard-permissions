@@ -169,8 +169,9 @@ decided. A rule that returns a Promise never reads as "allowed": the synchronous
   decided it, `listObjects` / `listRelationSubjects`, `requireRelation` guards, a panel view and
   `useRelation`. → [Relationships](./docs/REBAC.md)
 - **History** — every grant, revoke, role change and relationship, newest first, paginated.
-- **Stored roles** — `setRole()` overrides the auth library's role per subject (the panel's "make
-  admin").
+- **Stored or external roles** — `setRole()` overrides the auth library's role per subject (the
+  panel's "make admin"), or `roleSource: "external"` leaves roles to the auth library, read by id
+  with `lookupSubject`. → [Who owns roles](./docs/AUTH.md#who-owns-roles)
 - **Hooks** — `before` (veto) / `after` (side effects) around every write. → [Hooks](./docs/HOOKS.md)
 - **Audit and webhooks** — `permissions.granted` / `.revoked` / `.role_changed` /
   `.relationship_written` / `.relationship_deleted` into
@@ -216,7 +217,8 @@ jwtProvider({ jwks: "https://idp.example.com/.well-known/jwks.json", audience: "
 ```
 
 `toKitAuth(provider, perms)` turns any of them into the kit's auth + authorization pair for panels and
-routers. → [Auth](./docs/AUTH.md)
+routers. If the auth library owns roles, `createPermissions({ ..., ...externalRoles(provider) })`
+makes them read-only here and resolves them by id. → [Auth](./docs/AUTH.md)
 
 ## better-auth plugin
 

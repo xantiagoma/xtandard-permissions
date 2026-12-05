@@ -28,6 +28,7 @@ const adrs: [file: string, label: string][] = [
   ["0011-ecosystem.md", "0011 · Ecosystem bridges"],
   ["0012-non-goals.md", "0012 · Non-goals"],
   ["0013-rebac.md", "0013 · ReBAC"],
+  ["0014-role-source.md", "0014 · Role source"],
 ];
 
 export const manifest = defineSiteManifest({

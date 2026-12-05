@@ -17,6 +17,12 @@ reading the same session ([`src/app.ts`](./src/app.ts)).
 - **`betterAuthProvider(auth, { mapRole })`** — the same session as a `PermissionsAuthProvider`, for
   `permissionsPanel({ provider })` at `/permissions` and `requirePermission(…, { provider })` on
   `POST /api/posts/:id/publish`.
+- **`createPermissions({ roleSource: "external", lookupSubject })`** — better-auth owns the roles.
+  The engine reads any user's role by id through `provider.lookupSubject` (better-auth's
+  `internalAdapter.findUserById`), so the panel's subject pages show Ada as **admin, from auth
+  provider**; the panel hides **Change role** and `PUT /permissions/api/subjects/:id` with a role
+  answers `409 ROLES_EXTERNAL`. Change roles with the admin plugin (`auth.api.setRole`). See
+  [Who owns roles](../../docs/AUTH.md#who-owns-roles).
 - **`GET /`** — sign in / sign up and see your permissions.
 
 [`src/seed.ts`](./src/seed.ts) signs up Ada and Chen and makes Ada a better-auth admin (bootstrap
@@ -37,5 +43,6 @@ permissions storage is separate (see [`../storage-drivers`](../storage-drivers))
 [`src/demo.ts`](./src/demo.ts) signs both users in through better-auth's client (one cookie jar
 each), then: `permissions.me()` (member vs admin), a member's checks (own post yes, Ada's no; a
 grant attempt → `403 PERMISSIONS_FORBIDDEN`), the admin's `grant()`, the member's check again, the
-guarded route and the panel's API with the same cookies, `auth.api.checkPermission` on the server,
-and a `revoke()` whose history names the admin.
+guarded route and the panel's API with the same cookies, the panel reading Ada's better-auth role
+by id (and refusing a role change with `409`), `auth.api.checkPermission` on the server, and a
+`revoke()` whose history names the admin.

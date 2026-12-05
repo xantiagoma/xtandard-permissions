@@ -18,3 +18,4 @@ Each record states one decision, its context and its consequences. A deviation f
 | [0011](./0011-ecosystem.md)                      | Ecosystem bridges; entitlements vs permissions; kit `delegatedAuthorization`                |
 | [0012](./0012-non-goals.md)                      | Non-goals for 0.1 (narrowed by 0013: no Zanzibar server)                                    |
 | [0013](./0013-rebac.md)                          | Embedded ReBAC in 0.1: the lib evaluates relations, the product stores and serves tuples    |
+| [0014](./0014-role-source.md)                    | Role source: stored or external (auth-provider-owned) roles, and `lookupSubject`            |
