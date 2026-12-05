@@ -46,3 +46,6 @@
   serves only `0.0.0-stage`), trusted publishing configured, tag pushed. The tag run failed on npm's
   409 "previously staged"; release.yml now treats that as published (#14); re-run created the GitHub
   Release. Done pending the owner's approval of the staged version.
+- v0.1.0 approved on npm by the owner. 0.2.0 released through CI (tag → trusted publishing, with
+  provenance): `roleSource: "stored" | "external"` + `lookupSubject` (ADR 0014, PR #15) from adopter
+  feedback; `release.yml` 409 handling (#14).
