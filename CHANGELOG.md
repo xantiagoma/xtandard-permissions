@@ -6,7 +6,7 @@ generated from conventional commits with `changelogen` (see [Releases](./docs/RE
 ## Unreleased
 
 The first release: an embeddable permissions service as a library, built on
-[`@xtandard/kit`](https://me.xantiagoma.com/xtandard-kit/) and `@xtandard/lib/policy` (`^0.8.0`).
+[`@xtandard/kit`](https://me.xantiagoma.com/xtandard-kit/) and `@xtandard/lib/policy` (`^0.9.0`).
 
 ### 🚀 Enhancements
 
@@ -47,12 +47,20 @@ The first release: an embeddable permissions service as a library, built on
   UI shell, and `react/embed` (`<PermissionsDashboard>`).
 - **react:** `PermissionsProvider` hydrated from a snapshot, `useCan`, `<Can>`, `useAbility`,
   `useExplain`, `createPermissionsReact()`, `abilityFromSnapshot()`.
+- **rebac:** relationship-based access control (ADR 0013) on `@xtandard/lib/policy/rebac`: a
+  `relations` schema in `definePermissions`; `writeRelationship` / `deleteRelationship` (idempotent,
+  schema-validated, history, hooks) and `readRelationships` on every driver; `checkRelation` with
+  the explain path, `listObjects`, `listRelationSubjects`, `loadRelations` (synchronous facts for
+  rules), `repairRelationships`; HTTP routes under `relationships:read` / `relationships:write` and
+  `/api/me/relation`; `requireRelation` guards (Next: `withRelation`); `rel` CLI commands; the
+  better-auth `/permissions/relation` endpoint; a Relationships view and a ReBAC playground mode in
+  the panel; React `useRelation`; `permissions.relationship_written` / `_deleted` bridge events.
 - **testing:** `createTestPermissions()` with a controllable clock.
 
 ### 📖 Documentation
 
 - README, guides (getting started, catalog, checks, storage, auth, authorization, hooks, ecosystem,
-  HTTP API, UI, React, deployment, architecture, testing, releases, brand), ADRs 0001–0013, and the documentation site with a TypeDoc API reference.
+  HTTP API, UI, React, relationships, deployment, architecture, testing, releases, brand), ADRs 0001–0013, and the documentation site with a TypeDoc API reference.
   Every code sample compiles (`examples/docs-snippets/`).
 
 ### 🏡 Chore

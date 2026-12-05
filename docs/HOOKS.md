@@ -1,6 +1,6 @@
 # Hooks
 
-Hooks run around the control-plane writes — grants, revokes and role changes — with the family's
+Hooks run around the control-plane writes — grants, revokes, role changes and relationships — with the family's
 `before` / `after` contract (`@xtandard/kit/hooks`). Checks never go through hooks.
 
 - **`before`** runs sequentially before the write commits. **Throw to deny**: the error propagates to
@@ -51,11 +51,13 @@ export const perms = createPermissions({
 
 ## Events
 
-| `before`       | `after`         | Fields                                                                                     |
-| -------------- | --------------- | ------------------------------------------------------------------------------------------ |
-| `grant.create` | `grant.created` | `subject`, `grant` (the full `Grant` about to be / that was written), `actor`              |
-| `grant.revoke` | `grant.revoked` | `subject`, `grant` (the grant being removed), `actor`, `reason?`                           |
-| `role.set`     | `role.changed`  | `subject`, `role` (new; `null` clears it), `previous`, `actor`, `reason?`; after: `record` |
+| `before`              | `after`                | Fields                                                                                     |
+| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
+| `grant.create`        | `grant.created`        | `subject`, `grant` (the full `Grant` about to be / that was written), `actor`              |
+| `grant.revoke`        | `grant.revoked`        | `subject`, `grant` (the grant being removed), `actor`, `reason?`                           |
+| `role.set`            | `role.changed`         | `subject`, `role` (new; `null` clears it), `previous`, `actor`, `reason?`; after: `record` |
+| `relationship.write`  | `relationship.written` | `subject` (the tuple's), `relationship`, `actor` ([ReBAC](./REBAC.md))                     |
+| `relationship.delete` | `relationship.deleted` | `subject`, `relationship`, `actor`, `reason?`                                              |
 
 Every `after` event also carries `at` (the commit time, ISO-8601). `actor` is the normalized
 `{ id, type?, name?, email? }` (a string actor becomes `{ id }`), or `null` for a system write.

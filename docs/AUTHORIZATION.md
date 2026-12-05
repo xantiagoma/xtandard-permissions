@@ -21,19 +21,23 @@ type PermissionsAction =
   | "grants:read"
   | "history:read"
   | "check:run" // the check playground
+  | "relationships:read" // read, check and list relationships (ReBAC)
   | "grants:write" // grant, revoke
-  | "roles:write"; // set or clear a stored role, display fields
+  | "roles:write" // set or clear a stored role, display fields
+  | "relationships:write"; // write and delete relationships
 
 type PermissionsResource =
   | { type: "catalog" }
   | { type: "subject"; subject?: string }
   | { type: "grant"; subject?: string; permission?: string }
   | { type: "history"; subject?: string }
-  | { type: "check"; subject?: string | null; role?: string; path?: string };
+  | { type: "check"; subject?: string | null; role?: string; path?: string }
+  | { type: "relationship"; object?: string; relation?: string; subject?: string };
 ```
 
 `subject` is absent on collection routes (every subject, every grant, the whole history), so a
-provider can answer per-subject questions. **Mutating** = `grants:write` and `roles:write`
+provider can answer per-subject questions. **Mutating** = `grants:write`, `roles:write` and
+`relationships:write`
 (`MUTATING_ACTIONS`, `isMutatingAction`); a `readonly` panel answers them `423` whatever the
 provider says. The runtime routes (`/api/me`, `/api/me/check`) need only a session and never reach
 the provider. `GET /config` tells the SPA which actions the principal may run, so it hides what it
@@ -82,11 +86,11 @@ defaults (realm `xtandard-permissions`).
 `rolesAuthorization` maps the principal's roles — **panel operator roles**, what `basicAuth` users
 carry, not your catalog's roles — to actions; any role granting the action allows it.
 
-| Role      | Grants                                                             |
-| --------- | ------------------------------------------------------------------ |
-| `viewer`  | read the catalog, subjects, grants and history; run the playground |
-| `manager` | viewer + `grants:write`                                            |
-| `admin`   | `"*"`: everything, role assignments included                       |
+| Role      | Grants                                                                            |
+| --------- | --------------------------------------------------------------------------------- |
+| `viewer`  | read the catalog, subjects, grants, relationships and history; run the playground |
+| `manager` | viewer + `grants:write` + `relationships:write`                                   |
+| `admin`   | `"*"`: everything, role assignments included                                      |
 
 ```ts
 import { DEFAULT_ROLE_POLICY, rolesAuthorization } from "@xtandard/permissions/authorization/roles";

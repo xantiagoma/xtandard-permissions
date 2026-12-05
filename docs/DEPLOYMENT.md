@@ -44,15 +44,18 @@ docker run -p 3000:3000 \
 npx @xtandard/permissions <command> --catalog ./permissions.ts [options]   # or bunx, or the bin
 ```
 
-| Command                                                                        | What                                                              |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `serve [--port <n>]`                                                           | the admin panel + HTTP API (the standalone server without Docker) |
-| `check --path <p> [--subject <id>] [--role <r>] [--data '<json>']`             | the decision with reasons; **exit 2 when denied**                 |
-| `grant --subject <id> --permission <p> [--reason <text>] [--expires-at <iso>]` | grant (idempotent)                                                |
-| `revoke --subject <id> --permission <p> [--reason <text>]`                     | revoke (idempotent)                                               |
-| `list [--subject <id>] [--permission <p>] [--include-expired] [--json]`        | grants                                                            |
-| `history [--subject <id>] [--limit <n>] [--cursor <c>] [--json]`               | history, newest first                                             |
-| `catalog`                                                                      | the catalog as JSON (no storage)                                  |
+| Command                                                                          | What                                                                       |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `serve [--port <n>]`                                                             | the admin panel + HTTP API (the standalone server without Docker)          |
+| `check --path <p> [--subject <id>] [--role <r>] [--data '<json>']`               | the decision with reasons; **exit 2 when denied**                          |
+| `grant --subject <id> --permission <p> [--reason <text>] [--expires-at <iso>]`   | grant (idempotent)                                                         |
+| `revoke --subject <id> --permission <p> [--reason <text>]`                       | revoke (idempotent)                                                        |
+| `list [--subject <id>] [--permission <p>] [--include-expired] [--json]`          | grants                                                                     |
+| `history [--subject <id>] [--limit <n>] [--cursor <c>] [--json]`                 | history, newest first                                                      |
+| `rel write\|delete --object <type:id> --relation <r> --subject <ref> [--reason]` | store / delete a [relationship](./REBAC.md) (idempotent)                   |
+| `rel check --subject <ref> --relation <r> --object <type:id>`                    | `{ allowed, path }`; exit 2 when denied                                    |
+| `rel list\|objects\|subjects …`, `rel repair`                                    | stored tuples, `listObjects`, `listRelationSubjects`; reverse-index repair |
+| `catalog`                                                                        | the catalog as JSON (no storage)                                           |
 
 `check` without `--subject` checks a guest (with `--role` alone: the bare role). CLI writes are
 recorded with the actor `cli`.
