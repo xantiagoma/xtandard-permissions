@@ -33,30 +33,31 @@ Single source of truth for _what we are building and in what order_. Day-to-day 
 closest sibling (same kit era, declarative router, better-auth bridge) and the template we copy
 tooling from. Deviations go in ADRs.
 
-| Area               | Mirrors                                                         | Notes                                                                              |
-| ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Package layout     | `src/entry-*.ts` + `exports` + `vp pack` dual ESM/CJS           | ADR 0001                                                                           |
-| Storage            | the kit's 10 KV drivers via thin wrappers (`perm` key root)     | key-per-grant layout + grant conformance on every driver (ADR 0003)                |
-| Engine             | entitlements' `createEntitlements` shape                        | `createPermissions({ catalog, storage, hooks, cache })`                            |
-| Server             | kit `createPanelHandler` + declarative `createRouter` + OpenAPI | admin API + runtime (`/api/check`, `/api/me`) (ADR 0008)                           |
-| Auth/authorization | kit `auth/*`, `authorization/*` re-exported                     | ★ `PermissionsAuthProvider` contract + `auth/{better-auth,session,jwt}` (ADR 0006) |
-| better-auth        | entitlements' `billing/better-auth` (structural types)          | ★ server plugin + client plugin (`/better-auth`, `/better-auth/client`) (ADR 0007) |
-| UI                 | kit UI shell + embed, same SPA stack                            | subjects, grants, catalog, check playground, history (ADR 0010)                    |
-| React              | entitlements `/react` + `/react/embed`                          | `useCan`, `<Can>`, `PermissionsProvider` with SSR snapshot (ADR 0009)              |
-| Hooks              | `before` (veto) / `after` around grant/revoke/role changes      | kit `hooks`                                                                        |
-| Bridges            | entitlements `bridges/{audit,webhooks}`                         | grant/revoke/role events (ADR 0011)                                                |
-| Adapters           | `{bun,elysia,elysia2,hono,express,next}` exporting a panel      | + per-framework `requirePermission` guards                                         |
-| CLI                | `bin/xtandard-permissions.mjs` → `dist/cli`                     | serve / check / grant / revoke / list / catalog                                    |
-| Tests              | vitest projects, `*.bun.test.ts`, kit storage conformance       | + grant conformance, better-auth e2e, playwright UI e2e, `test-d` types            |
+| Area               | Mirrors                                                          | Notes                                                                              |
+| ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Package layout     | `src/entry-*.ts` + `exports` + `vp pack` dual ESM/CJS            | ADR 0001                                                                           |
+| Storage            | the kit's 10 KV drivers via thin wrappers (`perm` key root)      | key-per-grant layout + grant conformance on every driver (ADR 0003)                |
+| Engine             | entitlements' `createEntitlements` shape                         | `createPermissions({ catalog, storage, hooks, cache })`                            |
+| Server             | kit `createPanelHandler` + declarative `createRouter` + OpenAPI  | admin API + runtime (`/api/check`, `/api/me`) (ADR 0008)                           |
+| Auth/authorization | kit `auth/*`, `authorization/*` re-exported                      | ★ `PermissionsAuthProvider` contract + `auth/{better-auth,session,jwt}` (ADR 0006) |
+| better-auth        | entitlements' `billing/better-auth` (structural types)           | ★ server plugin + client plugin (`/better-auth`, `/better-auth/client`) (ADR 0007) |
+| UI                 | kit UI shell + embed, same SPA stack                             | subjects, grants, catalog, check playground, history (ADR 0010)                    |
+| React              | entitlements `/react` + `/react/embed`                           | `useCan`, `<Can>`, `PermissionsProvider` with SSR snapshot (ADR 0009)              |
+| Hooks              | `before` (veto) / `after` around grant/revoke/role changes       | kit `hooks`                                                                        |
+| Bridges            | entitlements `bridges/{audit,webhooks}`                          | grant/revoke/role events (ADR 0011)                                                |
+| Adapters           | `{bun,elysia,elysia2,hono,express,next}` exporting a panel       | + per-framework `requirePermission` guards                                         |
+| CLI                | `bin/xtandard-permissions.mjs` → `dist/cli`                      | serve / check / grant / revoke / list / catalog                                    |
+| Tests              | vitest projects, `*.bun.test.ts`, kit storage conformance        | + grant conformance, better-auth e2e, playwright UI e2e, `test-d` types            |
 | Docs / site        | README sections, `docs/*.md`, ADRs, CHANGELOG, Starlight `site/` | kit `site` tooling                                                                 |
-| Examples, Docker   | `examples/*` + runner, `apps/standalone`                        | identical flow                                                                     |
-| Release            | `release.yml` on the kit's `release-prepare.yml`                | npm trusted publishing                                                             |
+| Examples, Docker   | `examples/*` + runner, `apps/standalone`                         | identical flow                                                                     |
+| Release            | `release.yml` on the kit's `release-prepare.yml`                 | npm trusted publishing                                                             |
 
 ## Domain model (summary — `src/catalog.ts` / `src/schema.ts` are authoritative)
 
 ```ts
 // Catalog (code) — ADR 0002. Roles are ordered least → most privileged.
-export const permissions = definePermissions<Definition>()({ // wraps lib defineAuthorization
+export const permissions = definePermissions<Definition>()({
+  // wraps lib defineAuthorization
   roles: ["guest", "member", "editor", "admin"] as const,
   guestRole: "guest", // no session
   defaultRole: "member", // a signed-in subject with an unknown role (explicit, never "first role")
@@ -70,7 +71,10 @@ export const permissions = definePermissions<Definition>()({ // wraps lib define
     member: ({ user, permissions }, { or, fieldEquals, hasPermission }) => ({
       post: {
         read: true,
-        publish: or(fieldEquals(user!.id, { field: "authorId" }), hasPermission(permissions, "post:moderate")),
+        publish: or(
+          fieldEquals(user!.id, { field: "authorId" }),
+          hasPermission(permissions, "post:moderate"),
+        ),
       },
     }),
     admin: () => ({ post: { read: true, publish: true, delete: true } }),
@@ -116,11 +120,11 @@ interface CheckResult {
 
 Keys (`src/keys.ts`, every segment `encodeURIComponent`-ed):
 
-| Key                                        | Value           | Notes                                       |
-| ------------------------------------------ | --------------- | ------------------------------------------- |
-| `perm/grants/{subject}/{permission}`       | `Grant`         | one key per pair → unique on every driver   |
-| `perm/subjects/{subject}`                  | `SubjectRecord` | optional role assignment + display fields   |
-| `perm/history/{subject}/{at}-{random}`     | `HistoryEntry`  | append-only; sortable by key                |
+| Key                                    | Value           | Notes                                     |
+| -------------------------------------- | --------------- | ----------------------------------------- |
+| `perm/grants/{subject}/{permission}`   | `Grant`         | one key per pair → unique on every driver |
+| `perm/subjects/{subject}`              | `SubjectRecord` | optional role assignment + display fields |
+| `perm/history/{subject}/{at}-{random}` | `HistoryEntry`  | append-only; sortable by key              |
 
 - `grant()` is idempotent: CAS insert-if-absent where the driver has it, get-then-set otherwise
   (concurrent grants of the same pair converge on one key). Re-granting returns the existing grant
@@ -150,15 +154,15 @@ Typed errors (`src/errors.ts`): `NoSubjectError` (no session — never an empty 
 
 ## Phases
 
-| Phase | Scope                                                                                     | Owner          |
-| ----- | ----------------------------------------------------------------------------------------- | -------------- |
-| 0     | Research gate (`docs/research/landscape.md`), PLAN, ADRs                                  | lead + worker  |
-| 1     | Scaffold (tooling copied from entitlements, renamed), catalog, engine, errors, keys, storage wrappers + grant conformance on every driver, hooks | worker `core` |
-| 2a    | Server (router, OpenAPI), adapters, CLI, Docker, `requirePermission` guards               | worker `server` |
-| 2b    | Auth contract + `auth/{better-auth,session,jwt}`, better-auth server + client plugin, e2e vs real better-auth | worker `auth` |
-| 2c    | Admin UI + embed, React (`useCan`, `<Can>`, SSR snapshot), playwright e2e                  | worker `ui`    |
-| 3     | Bridges (audit, webhooks), examples, docs set, README, site, CI/Pages/release, ecosystem rows | workers `docs`, lead |
-| 4     | Review, full gate, `npm pack --dry-run`, publint, READY TO PUBLISH                        | lead           |
+| Phase | Scope                                                                                                                                            | Owner                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| 0     | Research gate (`docs/research/landscape.md`), PLAN, ADRs                                                                                         | lead + worker        |
+| 1     | Scaffold (tooling copied from entitlements, renamed), catalog, engine, errors, keys, storage wrappers + grant conformance on every driver, hooks | worker `core`        |
+| 2a    | Server (router, OpenAPI), adapters, CLI, Docker, `requirePermission` guards                                                                      | worker `server`      |
+| 2b    | Auth contract + `auth/{better-auth,session,jwt}`, better-auth server + client plugin, e2e vs real better-auth                                    | worker `auth`        |
+| 2c    | Admin UI + embed, React (`useCan`, `<Can>`, SSR snapshot), playwright e2e                                                                        | worker `ui`          |
+| 3     | Bridges (audit, webhooks), examples, docs set, README, site, CI/Pages/release, ecosystem rows                                                    | workers `docs`, lead |
+| 4     | Review, full gate, `npm pack --dry-run`, publint, READY TO PUBLISH                                                                               | lead                 |
 
 At most 3 workers at a time (machine load). Heavy jobs go through
 `/Users/santi/Projects/xtandard-missions/heavy.sh`.
