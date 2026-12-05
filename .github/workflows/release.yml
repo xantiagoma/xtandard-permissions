@@ -76,8 +76,15 @@ jobs:
           VERSION="${TAG#v}"
           if npm view "@xtandard/permissions@${VERSION}" version >/dev/null 2>&1; then
             echo "@xtandard/permissions@${VERSION} is already on npm; skipping publish."
-          else
-            npm publish "./pack/${TARBALL}" --provenance --access public
+          elif ! npm publish "./pack/${TARBALL}" --provenance --access public 2>publish.err; then
+            cat publish.err
+            # A version published moments ago can still 404 on `npm view` while npm processes it;
+            # the registry then answers 409 ("previously published" / "previously staged").
+            if grep -qE "E409|previously (published|staged)|cannot publish over" publish.err; then
+              echo "@xtandard/permissions@${VERSION} is already on npm (409); skipping publish."
+            else
+              exit 1
+            fi
           fi
 
       # Turn the pushed tag into a GitHub Release (shown on /releases), with the
