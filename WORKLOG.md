@@ -49,3 +49,5 @@
 - v0.1.0 approved on npm by the owner. 0.2.0 released through CI (tag → trusted publishing, with
   provenance): `roleSource: "stored" | "external"` + `lookupSubject` (ADR 0014, PR #15) from adopter
   feedback; `release.yml` 409 handling (#14).
+- 0.2.1 released through CI: `betterAuthProvider(() => auth)` (lazy getter) so `externalRoles` works
+  when `auth` is built after the engine (PR #16).
