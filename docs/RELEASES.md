@@ -4,10 +4,6 @@ ZeroVer (`0.x`): the API is stabilizing; minor bumps may break, patch bumps don'
 manually with the flow below — **not** `changelogen --release` (its auto-tag once tagged a pre-bump
 commit in a sibling repo).
 
-> **Before the first release:** `@xtandard/lib` is linked from a local checkout
-> (`file:` dependency) until 0.8.0 (with `/policy`) is on npm. Switch `package.json` to the published
-> range first; CI can't go green before that.
-
 ## The first publish (once)
 
 npm only lets you configure a trusted publisher on a package that exists, so `v0.1.0` is published by
