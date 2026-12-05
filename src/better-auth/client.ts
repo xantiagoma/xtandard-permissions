@@ -1,6 +1,6 @@
 /**
  * The better-auth **client plugin** (ADR 0007): `authClient.permissions.me()`, `.check()`,
- * `.list()`, `.grant()`, `.revoke()` and `.history()`, typed from the server plugin through
+ * `.list()`, `.grant()`, `.revoke()`, `.history()` and `.relation()` (ReBAC), typed from the server plugin through
  * `$InferServerPlugin`. Type-only link to the server: no server code reaches the browser bundle.
  *
  * @module

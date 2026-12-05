@@ -10,6 +10,7 @@
  * | `POST /permissions/grant`     | `auth.api.grantPermission`   | manage                               |
  * | `POST /permissions/revoke`    | `auth.api.revokePermission`  | manage                               |
  * | `GET /permissions/history`    | `auth.api.listPermissionHistory` | own history, or manage           |
+ * | `POST /permissions/relation`  | `auth.api.checkRelation`     | any session (ReBAC, the caller)      |
  *
  * No session → 401 (`UNAUTHORIZED`, from better-auth's `sessionMiddleware`). Manage = `canManage`,
  * default: the effective role is one of the catalog's `managerRoles`. The plugin declares no schema:
@@ -51,6 +52,8 @@ export interface PermissionsPluginOptions<P extends AnyPermissions = AnyPermissi
   ): SubjectIdentity | null | Promise<SubjectIdentity | null>;
   /** Rename better-auth roles to catalog roles (`{ user: "member" }`). Ignored with `mapSubject`. */
   mapRole?: RoleMapper;
+  /** The caller's ReBAC subject for `/permissions/relation`. Default `user:{id}`. */
+  relationSubject?(subject: PermissionsSubject): string;
 }
 
 // ── input schemas (valibot implements Standard Schema, which better-auth endpoints accept) ──
@@ -97,6 +100,7 @@ const listQuery = v.optional(
     includeExpired: flag,
   }),
 );
+const relationBody = v.object({ relation: nonEmpty, object: nonEmpty });
 const historyQuery = v.optional(
   v.object({ subject: v.optional(nonEmpty), limit, cursor: v.optional(v.string()) }),
 );
@@ -132,6 +136,8 @@ function toApiError(error: unknown): unknown {
       return code("LOCKED", PERMISSIONS_ERROR_CODES.PERMISSIONS_READONLY);
     case "NoSubjectError":
       return code("UNAUTHORIZED", PERMISSIONS_ERROR_CODES.PERMISSIONS_NO_SUBJECT);
+    case "RelationSchemaError":
+      return code("BAD_REQUEST", PERMISSIONS_ERROR_CODES.PERMISSIONS_INVALID_RELATION);
     default:
       return error; // AsyncRuleError and anything unexpected: a 500
   }
@@ -251,6 +257,34 @@ export const permissions = <P extends AnyPermissions>(options: PermissionsPlugin
             }
             const result = await engine.check(target, path as never, data as never);
             return ctx.json(result as Awaited<ReturnType<P["check"]>>);
+          }),
+      ),
+
+      checkRelation: createAuthEndpoint(
+        "/permissions/relation",
+        {
+          method: "POST",
+          use: [sessionMiddleware],
+          body: relationBody,
+          metadata: {
+            openapi: {
+              operationId: "checkRelation",
+              summary: "Does the caller have a relation on an object? (ReBAC, with the path)",
+            },
+          },
+        },
+        async (ctx) =>
+          guard(async () => {
+            const me = await caller(ctx);
+            const subject = options.relationSubject
+              ? options.relationSubject(me.subject)
+              : `user:${me.subject.id}`;
+            const result = await engine.checkRelation({
+              subject,
+              relation: ctx.body.relation,
+              object: ctx.body.object,
+            } as never);
+            return ctx.json(result);
           }),
       ),
 

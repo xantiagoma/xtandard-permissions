@@ -13,7 +13,7 @@ import { toKitAuth } from "../src/auth-provider/kit.ts";
 import { permissionsClient } from "../src/better-auth/client.ts";
 import { permissions } from "../src/better-auth/server.ts";
 import { createTestPermissions } from "../src/testing.ts";
-import { catalog } from "./fixtures.ts";
+import { catalog, rebacCatalog } from "./fixtures.ts";
 
 const BASE = "http://localhost:3000";
 
@@ -298,5 +298,50 @@ describe("better-auth plugin, end to end", () => {
     ]);
     const history = await memberClient.permissions.history({ query: { subject: member.id } });
     expect(history.data?.entries.length).toBeGreaterThan(0);
+  });
+});
+
+describe("better-auth plugin: /permissions/relation (ReBAC)", () => {
+  test("checks the caller (user:{id}) with the path; 400 on an unknown relation; 401 without a session", async () => {
+    const { perms } = createTestPermissions({ catalog: rebacCatalog });
+    const auth = betterAuth({
+      baseURL: BASE,
+      secret: "a-test-secret-for-better-auth-at-least-32-chars",
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+      emailAndPassword: { enabled: true },
+      plugins: [admin(), permissions({ engine: perms, mapRole: { user: "member" } })],
+      telemetry: { enabled: false },
+    });
+    const ana = await signUp(auth as never, "ana@example.com", "Ana");
+    await perms.writeRelationship({
+      object: "doc:1",
+      relation: "viewer",
+      subject: `user:${ana.id}`,
+    });
+    const allowed = await call(auth as never, "/permissions/relation", ana.cookie, {
+      relation: "viewer",
+      object: "doc:1",
+    });
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({
+      allowed: true,
+      path: ["doc:1#viewer", `user:${ana.id}`],
+    });
+    const denied = await call(auth as never, "/permissions/relation", ana.cookie, {
+      relation: "editor",
+      object: "doc:1",
+    });
+    expect(((await denied.json()) as { allowed: boolean }).allowed).toBe(false);
+    const bad = await call(auth as never, "/permissions/relation", ana.cookie, {
+      relation: "nope",
+      object: "doc:1",
+    });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { code: string }).code).toBe("PERMISSIONS_INVALID_RELATION");
+    const anonymous = await call(auth as never, "/permissions/relation", undefined, {
+      relation: "viewer",
+      object: "doc:1",
+    });
+    expect(anonymous.status).toBe(401);
   });
 });
