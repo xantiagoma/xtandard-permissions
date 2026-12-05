@@ -3,7 +3,7 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
-## Unreleased
+## v0.1.0
 
 The first release: an embeddable permissions service as a library, built on
 [`@xtandard/kit`](https://me.xantiagoma.com/xtandard-kit/) and `@xtandard/lib/policy` (`^0.9.0`).
