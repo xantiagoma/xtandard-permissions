@@ -25,6 +25,9 @@
     "type": "git",
     "url": "git+https://github.com/xantiagoma/xtandard-permissions.git"
   },
+  "bin": {
+    "xtandard-permissions": "bin/xtandard-permissions.mjs"
+  },
   "files": [
     "dist",
     "bin",
@@ -65,6 +68,136 @@
       "require": {
         "types": "./dist/testing.d.cts",
         "default": "./dist/testing.cjs"
+      }
+    },
+    "./auth/none": {
+      "import": {
+        "types": "./dist/entry-auth-none.d.mts",
+        "default": "./dist/entry-auth-none.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-none.d.cts",
+        "default": "./dist/entry-auth-none.cjs"
+      }
+    },
+    "./auth/basic": {
+      "import": {
+        "types": "./dist/entry-auth-basic.d.mts",
+        "default": "./dist/entry-auth-basic.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-basic.d.cts",
+        "default": "./dist/entry-auth-basic.cjs"
+      }
+    },
+    "./auth/delegated": {
+      "import": {
+        "types": "./dist/entry-auth-delegated.d.mts",
+        "default": "./dist/entry-auth-delegated.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-delegated.d.cts",
+        "default": "./dist/entry-auth-delegated.cjs"
+      }
+    },
+    "./authorization/none": {
+      "import": {
+        "types": "./dist/entry-authorization-none.d.mts",
+        "default": "./dist/entry-authorization-none.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-authorization-none.d.cts",
+        "default": "./dist/entry-authorization-none.cjs"
+      }
+    },
+    "./authorization/roles": {
+      "import": {
+        "types": "./dist/entry-authorization-roles.d.mts",
+        "default": "./dist/entry-authorization-roles.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-authorization-roles.d.cts",
+        "default": "./dist/entry-authorization-roles.cjs"
+      }
+    },
+    "./authorization/delegated": {
+      "import": {
+        "types": "./dist/entry-authorization-delegated.d.mts",
+        "default": "./dist/entry-authorization-delegated.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-authorization-delegated.d.cts",
+        "default": "./dist/entry-authorization-delegated.cjs"
+      }
+    },
+    "./authorization/permissions": {
+      "import": {
+        "types": "./dist/entry-authorization-permissions.d.mts",
+        "default": "./dist/entry-authorization-permissions.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-authorization-permissions.d.cts",
+        "default": "./dist/entry-authorization-permissions.cjs"
+      }
+    },
+    "./bun": {
+      "import": {
+        "types": "./dist/entry-bun.d.mts",
+        "default": "./dist/entry-bun.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-bun.d.cts",
+        "default": "./dist/entry-bun.cjs"
+      }
+    },
+    "./elysia": {
+      "import": {
+        "types": "./dist/entry-elysia.d.mts",
+        "default": "./dist/entry-elysia.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-elysia.d.cts",
+        "default": "./dist/entry-elysia.cjs"
+      }
+    },
+    "./elysia2": {
+      "import": {
+        "types": "./dist/types-elysia2/entry-elysia2.d.ts",
+        "default": "./dist/entry-elysia2.mjs"
+      },
+      "require": {
+        "types": "./dist/types-elysia2/entry-elysia2.d.ts",
+        "default": "./dist/entry-elysia2.cjs"
+      }
+    },
+    "./express": {
+      "import": {
+        "types": "./dist/entry-express.d.mts",
+        "default": "./dist/entry-express.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-express.d.cts",
+        "default": "./dist/entry-express.cjs"
+      }
+    },
+    "./hono": {
+      "import": {
+        "types": "./dist/entry-hono.d.mts",
+        "default": "./dist/entry-hono.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-hono.d.cts",
+        "default": "./dist/entry-hono.cjs"
+      }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/entry-next.d.mts",
+        "default": "./dist/entry-next.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-next.d.cts",
+        "default": "./dist/entry-next.cjs"
       }
     },
     "./hooks/log": {
@@ -263,15 +396,16 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run build:lib",
+    "build": "bun run build:lib && bun run build:elysia2-types",
     "build:lib": "vp pack",
+    "build:elysia2-types": "tsc -p tsconfig.elysia2.build.json && xtandard-kit fix-elysia2-types",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage",
     "test:bun": "bun test ./test/*.bun.test.ts",
     "lint": "vp lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.elysia2.json",
     "check": "vp lint && vp fmt --check && bun run typecheck",
     "prepare": "husky || true",
     "release": "changelogen --release --push"
@@ -283,13 +417,21 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.2.0",
+    "@elysia/eden": "2.0.0-rc.0",
+    "@elysiajs/eden": "^1.4",
     "@libsql/client": "0.15.15",
     "@types/bun": "^1.1.14",
+    "@types/express": "^5.0.0",
     "@types/pg": "^8.11.0",
     "@vitest/coverage-v8": "^4.1.6",
     "better-auth": "^1.7.27",
     "changelogen": "^0.6.2",
     "drizzle-orm": "^0.45.2",
+    "elysia": "^1.4",
+    "elysia-v2": "npm:elysia@2.0.0-rc.0",
+    "exact-mirror": "^1.2.6",
+    "express": "^5.0.0",
+    "hono": "^4.6.0",
     "husky": "^9.1.7",
     "jose": "^6.2.3",
     "mongodb": "^6.10.0",
@@ -297,6 +439,7 @@
     "permix": "^4.4.0",
     "pg": "^8.13.0",
     "redis": "^5.0.0",
+    "typebox": "^1.4.3",
     "typescript": "^5.7.0",
     "unstorage": "^1.13.0",
     "vite": "^6.0.0",
@@ -306,6 +449,9 @@
     "@libsql/client": "0.15.15",
     "better-auth": "^1.7.0",
     "drizzle-orm": ">=0.44.0 || >=1.0.0-0",
+    "elysia": "^1.0.0 || ^2.0.0-0",
+    "express": "^4.0.0 || ^5.0.0",
+    "hono": "^4.0.0",
     "jose": "^5.0.0 || ^6.0.0",
     "mongodb": "^5.0.0 || ^6.0.0",
     "permix": "^4.4.0",
@@ -321,6 +467,15 @@
       "optional": true
     },
     "drizzle-orm": {
+      "optional": true
+    },
+    "elysia": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    },
+    "hono": {
       "optional": true
     },
     "jose": {

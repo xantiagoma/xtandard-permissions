@@ -24,14 +24,28 @@ export default defineConfig(
       "src/entry-drizzle-pg.ts",
       "src/entry-drizzle-mysql.ts",
       "src/entry-drizzle-sqlite.ts",
+      "src/entry-auth-none.ts",
+      "src/entry-auth-basic.ts",
+      "src/entry-auth-delegated.ts",
+      "src/entry-authorization-none.ts",
+      "src/entry-authorization-roles.ts",
+      "src/entry-authorization-delegated.ts",
+      "src/entry-authorization-permissions.ts",
+      "src/entry-bun.ts",
+      "src/entry-elysia.ts",
+      // Runtime JS only: its .d.ts is emitted against Elysia 2 by build:elysia2-types.
+      "src/entry-elysia2.ts",
+      "src/entry-express.ts",
+      "src/entry-hono.ts",
+      "src/entry-next.ts",
+      // CLI entry point (bin/xtandard-permissions.mjs → dist/cli.mjs).
+      "src/cli.ts",
       "src/entry-auth-better-auth.ts",
       "src/entry-auth-session.ts",
       "src/entry-auth-jwt.ts",
       "src/entry-better-auth.ts",
       "src/entry-better-auth-client.ts",
     ],
-    // No Elysia 2 adapter yet (phase 2a adds it with the `elysia-v2` devDependency).
-    elysia2: false,
     typecheck: true,
     coverage: {
       // bun:sqlite only exists under Bun — covered by `bun run test:bun`, not vitest.
