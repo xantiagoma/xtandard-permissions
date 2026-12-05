@@ -48,9 +48,33 @@
 
 import {
   defineAuthorization,
+  defineRelations,
   type Authorization,
   type AuthorizationConfig,
   type Definition,
+  type RelationSchema,
+} from "./policy.ts";
+
+/** A catalog without relations (ReBAC off): no object type, so no relation query type-checks. */
+export type NoRelations = Record<never, never>;
+
+export {
+  computed,
+  defineRelations,
+  direct,
+  exclusion,
+  from,
+  intersection,
+  RelationDepthError,
+  RelationSchemaError,
+  union,
+} from "./policy.ts";
+export type {
+  ObjectRef,
+  RelationExpr,
+  RelationSchema,
+  RelationTuple,
+  SubjectRef,
 } from "./policy.ts";
 
 /** The user the rules see: the engine passes the subject with its effective `role`. */
@@ -88,7 +112,17 @@ export interface Label {
 }
 
 /** What `definePermissions` adds on top of the lib's `AuthorizationConfig`. */
-export interface CatalogMeta<R extends string, P extends string> {
+export interface CatalogMeta<
+  R extends string,
+  P extends string,
+  S extends RelationSchema = NoRelations,
+> {
+  /**
+   * The relation schema (ReBAC, ADR 0013), built with `defineRelations` and the `direct` /
+   * `computed` / `from` / `union` / `intersection` / `exclusion` builders. Validated again here.
+   * Without it, relationship writes and checks throw `RelationSchemaError`.
+   */
+  relations?: S;
   /**
    * Roles that may grant / revoke / assign roles by default (an auth provider can override it).
    * Default: the most privileged role (the last of `roles`).
@@ -112,11 +146,14 @@ export interface CatalogMeta<R extends string, P extends string> {
  * **least → most privileged**, `guestRole`, `defaultRole`, `assignable`, `rules`) without
  * `getRole` (the engine sets the role), plus {@link CatalogMeta}.
  */
-export type PermissionsConfig<D extends Definition, R extends string, P extends string, X> = Omit<
-  AuthorizationConfig<D, R, P, PermissionsSubject, X>,
-  "getRole"
-> &
-  CatalogMeta<NoInfer<R>, NoInfer<P>>;
+export type PermissionsConfig<
+  D extends Definition,
+  R extends string,
+  P extends string,
+  X,
+  S extends RelationSchema = NoRelations,
+> = Omit<AuthorizationConfig<D, R, P, PermissionsSubject, X>, "getRole"> &
+  CatalogMeta<NoInfer<R>, NoInfer<P>, S>;
 
 /** A catalog: the wrapped lib `Authorization` plus the product metadata. */
 export interface PermissionsCatalog<
@@ -124,6 +161,7 @@ export interface PermissionsCatalog<
   R extends string = string,
   P extends string = string,
   X = undefined,
+  S extends RelationSchema = RelationSchema,
 > {
   /** The lib authorization (`createAbility`, `createRules`, `parseRole`, …). */
   readonly authorization: Authorization<D, R, P, PermissionsSubject, X>;
@@ -144,6 +182,8 @@ export interface PermissionsCatalog<
   };
   /** See {@link CatalogMeta.directGrants}. */
   readonly directGrants: boolean;
+  /** The relation schema (ReBAC), `null` when the catalog declares none. */
+  readonly relations: S | null;
   /** True when `value` is one of `roles`. */
   isRole(value: unknown): value is R;
   /** True when `value` is one of `assignable`. */
@@ -169,18 +209,21 @@ export type PermissionUnion<P extends string> = [P] extends [never] ? string : P
 
 /** Any catalog (for generic constraints). */
 // oxlint-disable-next-line typescript/no-explicit-any -- variance: rules are contravariant in the role type.
-export type AnyPermissionsCatalog = PermissionsCatalog<any, any, any, any>;
+export type AnyPermissionsCatalog = PermissionsCatalog<any, any, any, any, any>;
 
 /** The permix definition of a catalog. */
 // oxlint-disable-next-line typescript/no-explicit-any -- variance, see AnyPermissionsCatalog.
-export type DefinitionOf<C> = C extends PermissionsCatalog<infer D, any, any, any> ? D : never;
+export type DefinitionOf<C> = C extends PermissionsCatalog<infer D, any, any, any, any> ? D : never;
 /** The role union of a catalog. */
 export type RoleOf<C> = C extends { readonly roles: readonly (infer R)[] } ? R : never;
 /** The assignable-permission union of a catalog. */
 export type PermissionOf<C> = C extends { readonly assignable: readonly (infer P)[] } ? P : never;
 /** The rule context (`ctx`) type of a catalog. */
 // oxlint-disable-next-line typescript/no-explicit-any -- variance, see AnyPermissionsCatalog.
-export type CtxOf<C> = C extends PermissionsCatalog<any, any, any, infer X> ? X : never;
+export type CtxOf<C> = C extends PermissionsCatalog<any, any, any, infer X, any> ? X : never;
+/** The relation schema of a catalog. */
+// oxlint-disable-next-line typescript/no-explicit-any -- variance, see AnyPermissionsCatalog.
+export type RelationsOf<C> = C extends PermissionsCatalog<any, any, any, any, infer S> ? S : never;
 
 const normalizeLabel = (key: string, input: LabelInput | undefined): Label =>
   input === undefined
@@ -200,10 +243,16 @@ function labelMap<K extends string>(
   return out;
 }
 
-function buildCatalog<D extends Definition, R extends string, P extends string, X>(
+function buildCatalog<
+  D extends Definition,
+  R extends string,
+  P extends string,
+  X,
+  S extends RelationSchema,
+>(
   authorization: Authorization<D, R, P, PermissionsSubject, X>,
-  meta: CatalogMeta<R, P>,
-): PermissionsCatalog<D, R, P, X> {
+  meta: CatalogMeta<R, P, S>,
+): PermissionsCatalog<D, R, P, X, S> {
   const { roles, guestRole, defaultRole, assignable } = authorization.config;
   if (roles.length === 0) throw new Error("definePermissions: roles must not be empty");
   const managerRoles = meta.managerRoles ?? [roles[roles.length - 1]!];
@@ -242,6 +291,7 @@ function buildCatalog<D extends Definition, R extends string, P extends string, 
       permissions: Object.freeze(labelMap(assignable, meta.labels?.permissions)),
     }),
     directGrants: meta.directGrants ?? false,
+    relations: meta.relations ? defineRelations(meta.relations) : null,
     isRole: authorization.isRole,
     isAssignable: authorization.isAssignable,
     isManagerRole: (role: unknown) => typeof role === "string" && managers.has(role),
@@ -264,18 +314,23 @@ function buildCatalog<D extends Definition, R extends string, P extends string, 
  * role has no rules, or the guest role is a manager role.
  */
 export function definePermissions<D extends Definition, X = undefined>() {
-  return <const R extends string, const P extends string>(
-    config: PermissionsConfig<D, R, P, X>,
-  ): PermissionsCatalog<D, R, PermissionUnion<P>, X> => {
-    const { managerRoles, labels, directGrants, ...authorizationConfig } = config;
+  return <
+    const R extends string,
+    const P extends string,
+    const S extends RelationSchema = NoRelations,
+  >(
+    config: PermissionsConfig<D, R, P, X, S>,
+  ): PermissionsCatalog<D, R, PermissionUnion<P>, X, S> => {
+    const { managerRoles, labels, directGrants, relations, ...authorizationConfig } = config;
     const authorization = defineAuthorization<D, PermissionsSubject, X>()<R, PermissionUnion<P>>({
       ...authorizationConfig,
       getRole: (subject: PermissionsSubject) => subject.role,
     } as unknown as AuthorizationConfig<D, R, PermissionUnion<P>, PermissionsSubject, X>);
-    return buildCatalog(authorization, {
+    return buildCatalog<D, R, PermissionUnion<P>, X, S>(authorization, {
       ...(managerRoles ? { managerRoles } : {}),
       ...(labels ? { labels: labels as CatalogMeta<R, PermissionUnion<P>>["labels"] } : {}),
       ...(directGrants !== undefined ? { directGrants } : {}),
+      ...(relations ? { relations } : {}),
     });
   };
 }
@@ -286,11 +341,17 @@ export function definePermissions<D extends Definition, X = undefined>() {
  * {@link PermissionsSubject} (`{ id, role, name?, email?, attributes? }`) as `user`; rules that read
  * other user fields must move them into `attributes` or `ctx`.
  */
-export function fromAuthorization<D extends Definition, R extends string, P extends string, X>(
+export function fromAuthorization<
+  D extends Definition,
+  R extends string,
+  P extends string,
+  X,
+  const S extends RelationSchema = NoRelations,
+>(
   // oxlint-disable-next-line typescript/no-explicit-any -- any user type: the rules are re-bound to PermissionsSubject.
   authorization: Authorization<D, R, P, any, X>,
-  meta: CatalogMeta<NoInfer<R>, NoInfer<P>> = {},
-): PermissionsCatalog<D, R, P, X> {
+  meta: CatalogMeta<NoInfer<R>, NoInfer<P>, S> = {},
+): PermissionsCatalog<D, R, P, X, S> {
   const { getRole: _ignored, ...config } = authorization.config;
   const rebound = defineAuthorization<D, PermissionsSubject, X>()<R, P>({
     ...(config as Omit<AuthorizationConfig<D, R, P, PermissionsSubject, X>, "getRole">),
