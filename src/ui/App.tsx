@@ -4,6 +4,8 @@ import { useHashLocation } from "wouter/use-hash-location";
 import {
   BrandMark,
   ConfigError,
+  EmptyCard,
+  Page,
   readConfigGlobal,
   ShellFrame,
   useShellConfig,
@@ -105,7 +107,10 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
   const ctx: ShellContext = { config, readonly, go, can, canWrite };
 
   const principal = config.principal ? (
-    <span className="hidden truncate font-mono text-[13px] text-muted-foreground sm:inline">
+    <span
+      className={`hidden truncate text-[13px] text-muted-foreground sm:inline ${config.principal.name ? "" : "font-mono"}`}
+      title={config.principal.id}
+    >
       {config.principal.name ?? config.principal.id}
     </span>
   ) : null;
@@ -123,7 +128,13 @@ function AppShell({ logoUrl, showThemeToggle }: { logoUrl?: string; showThemeTog
       onNavigate={(path) => go(path)}
       fallback={shell.failed ? <ConfigError /> : null}
     >
-      {shell.loading ? null : (
+      {shell.loading ? null : shell.ready && config.authenticated === false ? (
+        <Page>
+          <EmptyCard className="mt-6">
+            Sign in to manage permissions: this panel needs an authenticated principal.
+          </EmptyCard>
+        </Page>
+      ) : (
         <Switch>
           <Route path="/subjects/:id">
             {(params) => <SubjectDetailView id={decodeURIComponent(params.id)} ctx={ctx} />}
