@@ -456,8 +456,8 @@ describe("better-auth: external roles (ADR 0014)", () => {
   });
 
   test("a getter used before auth exists fails with a clear error", async () => {
-    let auth: Parameters<typeof betterAuthProvider>[0] | undefined;
-    const provider = betterAuthProvider(() => auth as never);
+    const notYet = (): Parameters<typeof betterAuthProvider>[0] | undefined => undefined;
+    const provider = betterAuthProvider(() => notYet() as never);
     await expect(provider.lookupSubject("u1")).rejects.toThrow(/no betterAuth\(\) instance yet/);
   });
 });
