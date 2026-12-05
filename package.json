@@ -207,6 +207,56 @@
         "default": "./dist/entry-drizzle-sqlite.cjs"
       }
     },
+    "./auth/better-auth": {
+      "import": {
+        "types": "./dist/entry-auth-better-auth.d.mts",
+        "default": "./dist/entry-auth-better-auth.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-better-auth.d.cts",
+        "default": "./dist/entry-auth-better-auth.cjs"
+      }
+    },
+    "./auth/session": {
+      "import": {
+        "types": "./dist/entry-auth-session.d.mts",
+        "default": "./dist/entry-auth-session.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-session.d.cts",
+        "default": "./dist/entry-auth-session.cjs"
+      }
+    },
+    "./auth/jwt": {
+      "import": {
+        "types": "./dist/entry-auth-jwt.d.mts",
+        "default": "./dist/entry-auth-jwt.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-auth-jwt.d.cts",
+        "default": "./dist/entry-auth-jwt.cjs"
+      }
+    },
+    "./better-auth": {
+      "import": {
+        "types": "./dist/entry-better-auth.d.mts",
+        "default": "./dist/entry-better-auth.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-better-auth.d.cts",
+        "default": "./dist/entry-better-auth.cjs"
+      }
+    },
+    "./better-auth/client": {
+      "import": {
+        "types": "./dist/entry-better-auth-client.d.mts",
+        "default": "./dist/entry-better-auth-client.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-better-auth-client.d.cts",
+        "default": "./dist/entry-better-auth-client.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -237,9 +287,11 @@
     "@types/bun": "^1.1.14",
     "@types/pg": "^8.11.0",
     "@vitest/coverage-v8": "^4.1.6",
+    "better-auth": "^1.7.27",
     "changelogen": "^0.6.2",
     "drizzle-orm": "^0.45.2",
     "husky": "^9.1.7",
+    "jose": "^6.2.3",
     "mongodb": "^6.10.0",
     "mysql2": "^3.24.6",
     "permix": "^4.4.0",
@@ -252,7 +304,9 @@
   },
   "peerDependencies": {
     "@libsql/client": "0.15.15",
+    "better-auth": "^1.7.0",
     "drizzle-orm": ">=0.44.0 || >=1.0.0-0",
+    "jose": "^5.0.0 || ^6.0.0",
     "mongodb": "^5.0.0 || ^6.0.0",
     "permix": "^4.4.0",
     "pg": "^8.0.0",
@@ -263,7 +317,13 @@
     "@libsql/client": {
       "optional": true
     },
+    "better-auth": {
+      "optional": true
+    },
     "drizzle-orm": {
+      "optional": true
+    },
+    "jose": {
       "optional": true
     },
     "mongodb": {
