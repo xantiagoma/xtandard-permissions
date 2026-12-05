@@ -28,3 +28,8 @@
   ADR 0013 ReBAC (#8, scope addition from the owner), release.yml (#9). Main CI + Docker green.
 - Workers: perm-docs (finish pages vs merged code), perm-examples (examples/\*), perm-rebac
   (ReBAC on lib feat/policy-rebac 71affb0, linked locally until 0.9.0).
+- ReBAC (perm-rebac, feat/rebac, on lib ^0.9.0): catalog `relations`, tuple store + reverse index
+  with tuple conformance on every driver, `checkRelation` / `listObjects` / `listRelationSubjects` /
+  `loadRelations` / `repairRelationships`, HTTP + OpenAPI + `relationships:*` actions, guards, CLI
+  `rel`, better-auth `/permissions/relation`, panel Relationships view + ReBAC playground, React
+  `useRelation`, bridge events, docs/REBAC.md, examples/rebac. ADR 0013 revised with the details.

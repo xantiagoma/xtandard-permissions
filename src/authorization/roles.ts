@@ -6,11 +6,11 @@
  *
  * Without a `policy`, {@link DEFAULT_ROLE_POLICY} applies:
  *
- * | Role      | Grants                                                            |
- * | --------- | ----------------------------------------------------------------- |
- * | `viewer`  | read the catalog, subjects, grants and history; run the playground |
- * | `manager` | viewer + `grants:write` (grant / revoke)                          |
- * | `admin`   | `"*"`: everything, role assignments included                      |
+ * | Role      | Grants                                                                             |
+ * | --------- | ---------------------------------------------------------------------------------- |
+ * | `viewer`  | read the catalog, subjects, grants, relationships and history; run the playground |
+ * | `manager` | viewer + `grants:write` (grant / revoke) + `relationships:write`                   |
+ * | `admin`   | `"*"`: everything, role assignments included                                       |
  *
  * `readonly` denies every mutating action regardless of role.
  *
@@ -39,11 +39,15 @@ export const READ_ACTIONS: readonly PermissionsAction[] = ALL_ACTIONS.filter(
 /** A role policy: each role maps to an explicit action list or the `"*"` wildcard. */
 export type RolePolicy = KitRolePolicy<PermissionsAction>;
 
-/** Read the catalog, subjects, grants and history; run the check playground. */
+/** Read the catalog, subjects, grants, relationships and history; run the check playground. */
 export const VIEWER_ACTIONS: readonly PermissionsAction[] = READ_ACTIONS;
 
-/** Viewer + grant and revoke. */
-export const MANAGER_ACTIONS: readonly PermissionsAction[] = [...READ_ACTIONS, "grants:write"];
+/** Viewer + grant and revoke, write and delete relationships. */
+export const MANAGER_ACTIONS: readonly PermissionsAction[] = [
+  ...READ_ACTIONS,
+  "grants:write",
+  "relationships:write",
+];
 
 /** The default role policy (see the module table). */
 export const DEFAULT_ROLE_POLICY: RolePolicy = {

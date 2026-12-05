@@ -1,8 +1,8 @@
 # ADR 0013 — Relationship-based access control (ReBAC) in 0.1
 
 **Status:** Accepted (scope addition from the owner; supersedes the ReBAC line of ADR 0012).
-The lib API is pending (`@xtandard/lib/policy/rebac`, lib 0.9.0); this ADR fixes the split and the
-storage, and is revised when that API lands.
+Implemented on `@xtandard/lib` 0.9.0 (`/policy/rebac`); see [Revision](#revision-implementation)
+for where the implementation refines this text. User guide: [REBAC.md](../REBAC.md).
 
 ## Context
 
@@ -54,3 +54,47 @@ Split like the rest of the product: **the lib evaluates, the product stores and 
   distributed watch, Leopard indexes) still is.
 - `listObjects` over KV is a reverse-index scan plus expansion; fine for app-scale data, documented
   as such. A materialized index is a later optimization.
+
+## Revision (implementation)
+
+The lib API landed as `defineRelations` / `direct` / `computed` / `from` / `union` /
+`intersection` / `exclusion`, `createRelationChecker(schema, { read, maxDepth })` (`check`,
+`explain` → `{ allowed, path }`), `relationEdges` / `incomingEdges` (`exact: false` under an
+intersection or exclusion), `isAllowedTuple` and `createMemoryTuples`. The product side refines the
+decision above as follows:
+
+- **Keys.** Forward: `perm/rel/{objectType}/{objectId}/{relation}/{subject}`, the whole subject
+  reference (`user:ana`, `group:eng#member`, `user:*`) as one encoded segment. Reverse:
+  `perm/relrev/{subjectType}/{subjectId}/{subjectRel}/{objectType}/{objectId}/{relation}`, where
+  `{subjectRel}` is `_` for a plain subject or a wildcard and the encoded `#relation` (`%23…`) for a
+  userset, so it can't collide with a relation named `_`. Every segment is `encodeURIComponent`ed.
+- **Write order and repair.** A write sets the forward key (insert-if-absent with compare-and-swap,
+  else get-then-set under the in-process lock), then the reverse key; a delete removes the reverse
+  key first. A crash leaves a forward key without its reverse (listing misses the tuple, checks
+  still see it), never an orphan reverse key. Checks read forward keys only, so the repair is not on
+  the read path: an idempotent re-write heals the reverse key, and `repairRelationships()` (CLI
+  `rel repair`) restores every missing one and drops orphans.
+- **Ids.** `#` starts a userset in the lib's reference syntax, so an id can't contain it
+  (`ValidationError`); `/`, `:`, `%` and non-ASCII are fine.
+- **Names.** The engine already had `listSubjects()` (subjects with grants), so the ReBAC listing is
+  `listRelationSubjects({ object, relation, type? })`. History types are `relate` / `unrelate`, keyed
+  by the tuple's subject. Hook and bridge events carry `subject` (the tuple's) like the others.
+- **Reader.** The lib memoizes each `(object, relation)` within a check; across concurrent checks
+  the engine coalesces identical in-flight `getKeys` scans (the storage contract has no multi-get).
+- **Listing.** `listObjects` walks `relationEdges` backwards from the reverse index (plain subject,
+  its `type:*` wildcard, then usersets, `computed` and `from` hops), bounded by `maxDepth`, and
+  confirms candidates reached through an inexact edge with a check. `listRelationSubjects` expands
+  forwards, expanding usersets, and confirms candidates under an intersection or exclusion.
+- **Rules.** The `relation(...)` fact helper is `perms.loadRelations(objects)`: it loads every tuple
+  of those objects and of what they reach into `createMemoryTuples` and returns synchronous
+  `check` / `explain` / `relation(subject, relation, object)`; rules receive it through `ctx`.
+  `asyncRule` + `checkRelation` is the documented alternative.
+- **HTTP.** `POST /api/relationships/check`, `/objects` and `/subjects` are `relationships:read`;
+  `DELETE /api/relationships` takes the tuple in the body or the query. The runtime
+  `POST /api/me/relation` checks the caller as `user:{id}` (the `relationSubject` option maps it).
+  `RelationSchemaError` → 400 `INVALID_RELATION`, `RelationDepthError` → 422 `RELATION_DEPTH`. The
+  default role policy gives viewers `relationships:read` and managers `relationships:write`.
+- **Guards.** `requireRelation(perms, relation, object, { subject | provider, subjectRef? })` in
+  every adapter; Next's is `withRelation`. The better-auth plugin adds `POST /permissions/relation`.
+- **React.** `useRelation(relation, object, { subject? })` (the subject last and optional, since it is
+  usually the caller), cached per provider and cleared by `refresh()` or a change of subject.

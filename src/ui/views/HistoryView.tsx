@@ -47,7 +47,7 @@ export function HistoryView({ ctx }: { ctx: ShellContext }) {
     <Page>
       <PageHeader
         title="History"
-        description="Every grant, revoke and role change, with who did it and why."
+        description="Every grant, revoke, role change and relationship, with who did it and why."
       />
       <form onSubmit={apply} className="mt-6 flex items-center gap-2">
         <TextInput
@@ -104,7 +104,11 @@ export function HistoryView({ ctx }: { ctx: ShellContext }) {
                     <button
                       type="button"
                       className="font-mono text-[13px] hover:underline"
-                      onClick={() => ctx.go(subjectPath(e.subject))}
+                      onClick={() =>
+                        e.type === "relate" || e.type === "unrelate"
+                          ? ctx.go("/relationships", { subject: e.subject })
+                          : ctx.go(subjectPath(e.subject))
+                      }
                     >
                       {e.subject}
                     </button>

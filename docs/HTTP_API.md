@@ -62,22 +62,29 @@ Who may do what is [AUTHORIZATION.md](./AUTHORIZATION.md).
 Paths are relative to `basePath`. Every admin route is authorized with one action and a resource;
 the actor of every write is the authenticated principal, never a body field.
 
-| Method + path                                          | Action          | What                                                                          |
-| ------------------------------------------------------ | --------------- | ----------------------------------------------------------------------------- |
-| `GET /healthcheck`                                     | —               | `{ ok: true }` for probes                                                     |
-| `GET /api/openapi.json`                                | —               | this API as OpenAPI 3.1                                                       |
-| `GET /api/catalog`                                     | `catalog:read`  | roles (ordered, labelled), assignable permissions, every rule path            |
-| `GET /api/subjects?search=`                            | `subjects:read` | every subject with a record or a grant, sorted by id                          |
-| `GET /api/subjects/:id?includeExpired=`                | `subjects:read` | record, grants, effective role and active permissions                         |
-| `PUT /api/subjects/:id`                                | `roles:write`   | `{ role?, name?, email?, reason? }` — `role: null` clears the stored role     |
-| `GET /api/grants?subject=&permission=&includeExpired=` | `grants:read`   | grants by subject, by permission, both, or all                                |
-| `POST /api/grants`                                     | `grants:write`  | `{ subject, permission, reason?, expiresAt? }` — `201` created, `200` existed |
-| `DELETE /api/grants/:subject/:permission`              | `grants:write`  | optional `{ reason }` (or `?reason=`) — `removed: false` when absent          |
-| `GET /api/history?subject=&limit=&cursor=`             | `history:read`  | newest first; pass `nextCursor` back for older entries                        |
-| `POST /api/check`                                      | `check:run`     | the playground: `{ subject?, role?, path, data?, ctx? }` → the decision       |
-| `GET /api/me`                                          | (a session)     | the caller's [snapshot](./CHECKS.md#snapshots-client-hydration)               |
-| `POST /api/me/check`                                   | (a session)     | `{ path, data? }` → the caller's decision                                     |
-| `GET /config`                                          | (a session)     | SPA bootstrap: title, readonly, the principal and the actions it may run      |
+| Method + path                                             | Action                | What                                                                          |
+| --------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `GET /healthcheck`                                        | —                     | `{ ok: true }` for probes                                                     |
+| `GET /api/openapi.json`                                   | —                     | this API as OpenAPI 3.1                                                       |
+| `GET /api/catalog`                                        | `catalog:read`        | roles (ordered, labelled), assignable permissions, every rule path            |
+| `GET /api/subjects?search=`                               | `subjects:read`       | every subject with a record or a grant, sorted by id                          |
+| `GET /api/subjects/:id?includeExpired=`                   | `subjects:read`       | record, grants, effective role and active permissions                         |
+| `PUT /api/subjects/:id`                                   | `roles:write`         | `{ role?, name?, email?, reason? }` — `role: null` clears the stored role     |
+| `GET /api/grants?subject=&permission=&includeExpired=`    | `grants:read`         | grants by subject, by permission, both, or all                                |
+| `POST /api/grants`                                        | `grants:write`        | `{ subject, permission, reason?, expiresAt? }` — `201` created, `200` existed |
+| `DELETE /api/grants/:subject/:permission`                 | `grants:write`        | optional `{ reason }` (or `?reason=`) — `removed: false` when absent          |
+| `GET /api/history?subject=&limit=&cursor=`                | `history:read`        | newest first; pass `nextCursor` back for older entries                        |
+| `POST /api/check`                                         | `check:run`           | the playground: `{ subject?, role?, path, data?, ctx? }` → the decision       |
+| `GET /api/relationships?object=&relation=&subject=`       | `relationships:read`  | stored [relationships](./REBAC.md), paginated (`limit`, `cursor`)             |
+| `POST /api/relationships`                                 | `relationships:write` | `{ object, relation, subject, reason? }` — `201` created, `200` existed       |
+| `DELETE /api/relationships`                               | `relationships:write` | the tuple in the body (or the query), optional `reason`                       |
+| `POST /api/relationships/check`                           | `relationships:read`  | `{ subject, relation, object }` → `{ allowed, path }`                         |
+| `GET /api/relationships/objects?subject=&relation=&type=` | `relationships:read`  | `{ objects }`: where the subject has the relation                             |
+| `GET /api/relationships/subjects?object=&relation=&type=` | `relationships:read`  | `{ subjects }`: who has the relation (usersets expanded)                      |
+| `GET /api/me`                                             | (a session)           | the caller's [snapshot](./CHECKS.md#snapshots-client-hydration)               |
+| `POST /api/me/check`                                      | (a session)           | `{ path, data? }` → the caller's decision                                     |
+| `POST /api/me/relation`                                   | (a session)           | `{ relation, object }` → the caller's (`user:{id}`) `{ allowed, path }`       |
+| `GET /config`                                             | (a session)           | SPA bootstrap: title, readonly, the principal and the actions it may run      |
 
 - **The playground** checks a stored subject (its stored role and grants), a bare `role` (no subject,
   no grants), both (the role is the provider's; a stored role still wins) or neither (a guest). A
@@ -90,16 +97,18 @@ the actor of every write is the authenticated principal, never a body field.
 
 Errors are JSON `{ error, code, … }`, mapped **by name** (so a class from another bundle still maps):
 
-| Error                                         | Status             | `code`                                |
-| --------------------------------------------- | ------------------ | ------------------------------------- |
-| `ValidationError`, malformed JSON             | 400                | `VALIDATION`                          |
-| `UnknownPermissionError` / `UnknownRoleError` | 400                | `UNKNOWN_PERMISSION` / `UNKNOWN_ROLE` |
-| `NoSubjectError`, no session                  | 401                | `NO_SUBJECT`                          |
-| `ForbiddenError`, an action not authorized    | 403                | `FORBIDDEN`                           |
-| `HookDeniedError` (a `before` hook)           | its `status` (403) | `HOOK_DENIED`                         |
-| `NotFoundError`                               | 404                | `NOT_FOUND`                           |
-| `ReadonlyError`, a write on a readonly panel  | 423                | `READONLY`                            |
-| `AsyncRuleError` (a bug in a rule)            | 500                | `ASYNC_RULE`                          |
+| Error                                          | Status             | `code`                                |
+| ---------------------------------------------- | ------------------ | ------------------------------------- |
+| `ValidationError`, malformed JSON              | 400                | `VALIDATION`                          |
+| `UnknownPermissionError` / `UnknownRoleError`  | 400                | `UNKNOWN_PERMISSION` / `UNKNOWN_ROLE` |
+| `NoSubjectError`, no session                   | 401                | `NO_SUBJECT`                          |
+| `ForbiddenError`, an action not authorized     | 403                | `FORBIDDEN`                           |
+| `HookDeniedError` (a `before` hook)            | its `status` (403) | `HOOK_DENIED`                         |
+| `NotFoundError`                                | 404                | `NOT_FOUND`                           |
+| `ReadonlyError`, a write on a readonly panel   | 423                | `READONLY`                            |
+| `RelationSchemaError` (ReBAC)                  | 400                | `INVALID_RELATION`                    |
+| `RelationDepthError` (a chain past `maxDepth`) | 422                | `RELATION_DEPTH`                      |
+| `AsyncRuleError` (a bug in a rule)             | 500                | `ASYNC_RULE`                          |
 
 ## Framework adapters
 

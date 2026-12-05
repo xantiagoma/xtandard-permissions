@@ -201,5 +201,34 @@ export async function createDemoEngine(options: { now?: () => number } = {}) {
     3,
   );
 
+  // Relationships (ReBAC): a team, a folder tree, documents, a public link and a block list.
+  const relate = (
+    daysAgo: number,
+    object: string,
+    relation: string,
+    subject: string,
+    reason?: string,
+  ) =>
+    at(daysAgo, () =>
+      perms.writeRelationship({
+        object,
+        relation,
+        subject,
+        actor: admin,
+        ...(reason ? { reason } : {}),
+      }),
+    );
+  await relate(35, "team:editorial", "member", "user:usr_bruno", "Editorial team");
+  await relate(35, "team:editorial", "member", "user:usr_chen", "Editorial team");
+  await relate(34, "team:editorial", "member", "team:interns#member", "Interns help the editors");
+  await relate(34, "team:interns", "member", "user:usr_jo");
+  await relate(33, "folder:handbook", "owner", "user:usr_ada", "Company handbook");
+  await relate(33, "folder:handbook", "viewer", "team:editorial#member");
+  await relate(32, "folder:policies", "parent", "folder:handbook");
+  await relate(32, "doc:travel-policy", "parent", "folder:policies");
+  await relate(31, "doc:launch-plan", "editor", "user:usr_dana", "Launch owner");
+  await relate(31, "doc:press-kit", "viewer", "user:*", "Public link");
+  await relate(9, "doc:travel-policy", "blocked", "user:usr_jo", "Draft under legal review");
+
   return { perms, catalog: demoCatalog };
 }

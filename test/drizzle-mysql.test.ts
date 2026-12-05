@@ -11,6 +11,7 @@ import { mysqlPermissionsTable } from "../src/drizzle/mysql.ts";
 import { createDrizzleStorage } from "../src/storage/drizzle.ts";
 import { createTableSql } from "./drizzle-ddl.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const MYSQL_URL = process.env.MYSQL_URL;
@@ -61,6 +62,16 @@ describe.skipIf(!MYSQL_URL)("drizzle mysql (live)", () => {
   );
 
   runGrantContractTests(
+    "drizzle (mysql2)",
+    async () => {
+      const p = await getPool();
+      const table = mysqlPermissionsTable(`kv_${n++}`);
+      await p.query(createTableSql(table, "`"));
+      return createDrizzleStorage({ db: drizzle(p as never), table });
+    },
+    { t, timeout: 30_000 },
+  );
+  runRelationshipContractTests(
     "drizzle (mysql2)",
     async () => {
       const p = await getPool();

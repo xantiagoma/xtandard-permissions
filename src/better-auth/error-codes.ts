@@ -18,4 +18,8 @@ export const PERMISSIONS_ERROR_CODES = {
   PERMISSIONS_NOT_FOUND: { code: "PERMISSIONS_NOT_FOUND", message: "Not found" },
   PERMISSIONS_READONLY: { code: "PERMISSIONS_READONLY", message: "Permissions are read-only" },
   PERMISSIONS_NO_SUBJECT: { code: "PERMISSIONS_NO_SUBJECT", message: "No subject" },
+  PERMISSIONS_INVALID_RELATION: {
+    code: "PERMISSIONS_INVALID_RELATION",
+    message: "Invalid relation (not in the catalog's relation schema)",
+  },
 } as const;

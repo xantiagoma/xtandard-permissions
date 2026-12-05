@@ -1,7 +1,9 @@
 /**
- * Audit bridge (ADR 0011): record every committed grant, revoke and role
- * change into `@xtandard/audit` (or anything with a compatible `record`) as
- * `permissions.granted`, `permissions.revoked` and `permissions.role_changed`.
+ * Audit bridge (ADR 0011): record every committed grant, revoke, role change
+ * and relationship write / delete into `@xtandard/audit` (or anything with a
+ * compatible `record`) as `permissions.granted`, `permissions.revoked`,
+ * `permissions.role_changed`, `permissions.relationship_written` and
+ * `permissions.relationship_deleted`.
  *
  * The `audit` parameter is structural ({@link AuditRecorderLike}); this module
  * imports nothing from `@xtandard/audit`, so installing permissions never pulls
@@ -70,7 +72,7 @@ export interface AuditHooksOptions {
   tenant?: string | ((event: AfterEvent) => string | undefined);
   /** Action prefix. Default `"permissions."` (→ `permissions.granted`). */
   actionPrefix?: string;
-  /** Only record these hook event types (default: all three). */
+  /** Only record these hook event types (default: all). */
   events?: readonly AfterEventType[];
 }
 
@@ -121,13 +123,35 @@ function describe(event: AfterEvent): {
               : `Role set to ${role}`,
       };
     }
+    case "relationship.written":
+    case "relationship.deleted": {
+      const r = event.relationship;
+      const written = event.type === "relationship.written";
+      return {
+        targets: [subject, { type: "object", id: r.object }],
+        metadata: toJson({
+          object: r.object,
+          relation: r.relation,
+          subject: r.subject,
+          createdBy: r.createdBy,
+          createdAt: r.createdAt,
+          reason: written
+            ? r.reason
+            : event.type === "relationship.deleted"
+              ? event.reason
+              : undefined,
+        }),
+        description: `${written ? "Related" : "Unrelated"} ${r.subject} ${written ? "as" : "from"} ${r.object}#${r.relation}`,
+      };
+    }
   }
 }
 
 /**
  * `after` hooks that record permissions changes as audit events
- * (`permissions.granted` / `.revoked` / `.role_changed`, the subject and the
- * permission or role as targets, a compact metadata summary). Recording errors
+ * (`permissions.granted` / `.revoked` / `.role_changed` /
+ * `.relationship_written` / `.relationship_deleted`, the subject and the
+ * permission, role or object as targets, a compact metadata summary). Recording errors
  * are isolated by the engine's hook runner (`onHookError`): a failing audit log
  * never undoes a grant.
  */

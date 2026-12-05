@@ -78,12 +78,10 @@ export const manifest = defineSiteManifest({
       items: [
         { slug: "concepts/catalog", src: "docs/CATALOG.md", label: "Catalog" },
         { slug: "concepts/checks", src: "docs/CHECKS.md", label: "Checks" },
-        // Written by the ReBAC work (ADR 0013); left out until the file exists.
         {
           slug: "concepts/rebac",
           src: "docs/REBAC.md",
           label: "Relationships (ReBAC)",
-          pending: true,
         },
         { slug: "concepts/architecture", src: "docs/ARCHITECTURE.md", label: "Architecture" },
         { slug: "concepts/hooks", src: "docs/HOOKS.md", label: "Hooks & events" },

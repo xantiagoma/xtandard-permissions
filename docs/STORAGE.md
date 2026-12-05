@@ -88,11 +88,13 @@ Every key starts with the `perm/` root (exported as `KEY_ROOT`); every id segmen
 `encodeURIComponent`-ed, so any subject id or permission name is safe and can't contain the `/`
 separator.
 
-| Key                                  | Value           | Notes                                       |
-| ------------------------------------ | --------------- | ------------------------------------------- |
-| `perm/grants/{subject}/{permission}` | `Grant`         | one key per pair: unique on every driver    |
-| `perm/subjects/{subject}`            | `SubjectRecord` | optional: a stored role and display fields  |
-| `perm/history/{subject}/{at}-{id}`   | `HistoryEntry`  | append-only; the last segment sorts by time |
+| Key                                                                           | Value           | Notes                                                                |
+| ----------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------- |
+| `perm/grants/{subject}/{permission}`                                          | `Grant`         | one key per pair: unique on every driver                             |
+| `perm/subjects/{subject}`                                                     | `SubjectRecord` | optional: a stored role and display fields                           |
+| `perm/history/{subject}/{at}-{id}`                                            | `HistoryEntry`  | append-only; the last segment sorts by time                          |
+| `perm/rel/{type}/{id}/{relation}/{subject}`                                   | `Relationship`  | one key per ReBAC tuple; read per (object, relation)                 |
+| `perm/relrev/{subjectType}/{subjectId}/{_\|#relation}/{type}/{id}/{relation}` | the tuple       | reverse index for `listObjects`; `repairRelationships()` rebuilds it |
 
 ```ts
 interface Grant {
@@ -112,10 +114,21 @@ interface SubjectRecord {
   updatedAt: string;
 }
 
+interface Relationship {
+  object: string; // "doc:1"
+  relation: string; // "viewer"
+  subject: string; // "user:ana", "group:eng#member", "user:*"
+  createdBy: string | null;
+  createdAt: string;
+  reason?: string;
+}
+
 interface HistoryEntry {
   id: string;
-  type: "grant" | "revoke" | "role";
-  subject: string;
+  type: "grant" | "revoke" | "role" | "relate" | "unrelate";
+  subject: string; // relate / unrelate: the tuple's subject ("user:ana", "group:eng#member")
+  object?: string; // relate / unrelate
+  relation?: string; // relate / unrelate
   permission?: string; // grant / revoke
   role?: string | null; // role: the new role, null when cleared
   previousRole?: string | null;

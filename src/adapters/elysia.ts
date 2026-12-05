@@ -33,20 +33,27 @@ import {
   createPass,
   permissionsPanel,
   requirePermission,
+  requireRelation,
   type ElysiaGuardContext,
   type ElysiaPermissionsHandler,
   type PermissionsElysiaOptions,
   type PermissionsPanelOptions,
+  type RelationDecision,
+  type RelationObjectInput,
   type RequirePermissionOptions,
+  type RequireRelationOptions,
 } from "./elysia-shared.ts";
 
-export { permissionsPanel, requirePermission };
+export { permissionsPanel, requirePermission, requireRelation };
 export type {
   ElysiaGuardContext,
   ElysiaPermissionsHandler,
   PermissionsElysiaOptions,
   PermissionsPanelOptions,
+  RelationDecision,
+  RelationObjectInput,
   RequirePermissionOptions,
+  RequireRelationOptions,
 };
 
 const P = {

@@ -5,7 +5,16 @@
  * @module
  */
 
-import { definePermissions } from "../src/catalog.ts";
+import {
+  computed,
+  definePermissions,
+  defineRelations,
+  direct,
+  exclusion,
+  from,
+  intersection,
+  union,
+} from "../src/catalog.ts";
 
 export interface Post {
   id: string;
@@ -63,5 +72,49 @@ export const directCatalog = definePermissions<{ report: ["export", "view"] }>()
   rules: {
     guest: () => ({ report: { export: false, view: false } }),
     member: () => ({ report: { export: false, view: true } }),
+  },
+});
+
+/**
+ * A Drive-like relation schema (ReBAC, ADR 0013): nested groups, nested folders, documents with
+ * owners / editors / viewers, a public wildcard, a block list (exclusion) and an intersection.
+ */
+export const driveRelations = defineRelations({
+  user: {},
+  group: { member: direct("user", "group#member") },
+  folder: {
+    owner: direct("user"),
+    parent: direct("folder"),
+    editor: union(direct("user", "group#member"), computed("owner"), from("parent", "editor")),
+    viewer: union(direct("user", "group#member"), computed("editor"), from("parent", "viewer")),
+  },
+  doc: {
+    parent: direct("folder"),
+    owner: direct("user"),
+    editor: union(direct("user", "group#member"), computed("owner"), from("parent", "editor")),
+    viewer: union(
+      direct("user", "user:*", "group#member"),
+      computed("editor"),
+      from("parent", "viewer"),
+    ),
+    blocked: direct("user"),
+    reader: exclusion(computed("viewer"), computed("blocked")),
+    approver: intersection(computed("editor"), direct("user")),
+  },
+});
+
+export type DocDefinition = { doc: [{ name: "read"; type: { id: string } }] };
+
+/** The test catalog with the Drive relations. */
+export const rebacCatalog = definePermissions<DocDefinition>()({
+  roles: ["guest", "member", "admin"],
+  guestRole: "guest",
+  defaultRole: "member",
+  assignable: [],
+  relations: driveRelations,
+  rules: {
+    guest: () => ({ doc: { read: false } }),
+    member: () => ({ doc: { read: false } }),
+    admin: () => ({ doc: { read: true } }),
   },
 });

@@ -1,8 +1,9 @@
 /**
- * Webhooks bridge (ADR 0011): publish every committed grant, revoke and role
- * change as an outbound webhook through `@xtandard/webhooks` (or anything with
- * a compatible `publish`): `permissions.granted`, `permissions.revoked`,
- * `permissions.role_changed`.
+ * Webhooks bridge (ADR 0011): publish every committed grant, revoke, role
+ * change and relationship write / delete as an outbound webhook through
+ * `@xtandard/webhooks` (or anything with a compatible `publish`):
+ * `permissions.granted`, `permissions.revoked`, `permissions.role_changed`,
+ * `permissions.relationship_written`, `permissions.relationship_deleted`.
  *
  * The `webhooks` parameter is structural ({@link WebhooksPublisherLike}); this
  * module imports nothing from `@xtandard/webhooks`. Register
@@ -62,6 +63,8 @@ export const PERMISSIONS_EVENT_TYPES: ReadonlyArray<{
     ["granted", "A permission was granted to a subject."],
     ["revoked", "A permission was revoked from a subject."],
     ["role_changed", "A subject's stored role was set, changed or cleared."],
+    ["relationship_written", "A relationship (ReBAC tuple) was written."],
+    ["relationship_deleted", "A relationship (ReBAC tuple) was deleted."],
   ] satisfies [PermissionsEventName, string][]
 ).map(([name, description]) => ({
   name: `permissions.${name}`,
@@ -78,7 +81,7 @@ export interface WebhooksHooksOptions {
   application: string | ((event: AfterEvent) => string);
   /** Event type prefix. Default `"permissions."`; change it together with the registered types. */
   eventPrefix?: string;
-  /** Only publish these hook event types (default: all three). */
+  /** Only publish these hook event types (default: all). */
   events?: readonly AfterEventType[];
 }
 
@@ -112,6 +115,29 @@ function payloadOf(event: AfterEvent): WebhooksJsonValue {
         actor,
         reason: event.reason,
       });
+    case "relationship.written":
+      return toJson({ subject: event.subject, relationship: event.relationship, actor });
+    case "relationship.deleted":
+      return toJson({
+        subject: event.subject,
+        relationship: event.relationship,
+        actor,
+        reason: event.reason,
+      });
+  }
+}
+
+/** What the idempotency key names besides the event, the subject and the time. */
+function changeOf(event: AfterEvent): string {
+  switch (event.type) {
+    case "grant.created":
+    case "grant.revoked":
+      return `.${event.grant.permission}`;
+    case "relationship.written":
+    case "relationship.deleted":
+      return `.${event.relationship.object}.${event.relationship.relation}`;
+    case "role.changed":
+      return "";
   }
 }
 
@@ -134,7 +160,7 @@ export function webhooksHooks(
     async after(event) {
       if (only && !only.has(event.type)) return;
       const eventType = `${prefix}${EVENT_NAMES[event.type]}`;
-      const what = event.type === "role.changed" ? "" : `.${event.grant.permission}`;
+      const what = changeOf(event);
       await webhooks.publish(appOf(event), {
         eventType,
         payload: payloadOf(event),

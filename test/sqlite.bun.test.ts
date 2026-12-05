@@ -13,6 +13,7 @@ import { isCompareAndSwap } from "../src/storage/contract.ts";
 import { createDrizzleStorage } from "../src/storage/drizzle.ts";
 import { createSqliteStorage } from "../src/storage/sqlite.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const t = { describe, test, expect };
@@ -43,8 +44,10 @@ const makeDrizzle = () => {
 
 runStorageContractTests("sqlite (bun:sqlite)", makeSqlite, { t, capabilities, seedLegacy });
 runGrantContractTests("sqlite (bun:sqlite)", makeSqlite, { t });
+runRelationshipContractTests("sqlite (bun:sqlite)", makeSqlite, { t });
 runStorageContractTests("drizzle (bun:sqlite)", makeDrizzle, { t, capabilities, seedLegacy });
 runGrantContractTests("drizzle (bun:sqlite)", makeDrizzle, { t });
+runRelationshipContractTests("drizzle (bun:sqlite)", makeDrizzle, { t });
 
 describe("sqlite storage", () => {
   test("persists to a borrowed database and leaves it open", async () => {

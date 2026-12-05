@@ -11,6 +11,7 @@ import { isWatchable } from "../src/storage/contract.ts";
 import { createDrizzleStorage, detectDrizzleDialect } from "../src/storage/drizzle.ts";
 import { pglite, uniqueTable } from "./pglite.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 /** A fresh KV table in the shared PGlite. */
@@ -70,7 +71,24 @@ runGrantContractTests(
   async () => createDrizzleStorage({ db: drizzle(pglite()), table: await pgTable() }),
   { t },
 );
+runRelationshipContractTests(
+  "drizzle (pg/pglite)",
+  async () => createDrizzleStorage({ db: drizzle(pglite()), table: await pgTable() }),
+  { t },
+);
 runGrantContractTests(
+  "drizzle (sqlite/libsql)",
+  async () => {
+    const client = createClient({ url: ":memory:" });
+    await client.execute("CREATE TABLE permissions_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    return createDrizzleStorage({
+      db: drizzleLibsql(client),
+      table: sqlitePermissionsTable("permissions_kv"),
+    });
+  },
+  { t },
+);
+runRelationshipContractTests(
   "drizzle (sqlite/libsql)",
   async () => {
     const client = createClient({ url: ":memory:" });

@@ -10,17 +10,18 @@
  * Two kinds of routes:
  *
  * - **admin** routes carry an action (`catalog:read`, `subjects:read`, `grants:read`,
- *   `history:read`, `check:run`, and the mutating `grants:write`, `roles:write`) and go through
- *   the authorization provider;
- * - **runtime** routes (`GET /api/me`, `POST /api/me/check`) answer for the caller and need only an
- *   authenticated principal (401 otherwise): the provider is not consulted.
+ *   `history:read`, `check:run`, `relationships:read`, and the mutating `grants:write`,
+ *   `roles:write`, `relationships:write`) and go through the authorization provider;
+ * - **runtime** routes (`GET /api/me`, `POST /api/me/check`, `POST /api/me/relation`) answer for
+ *   the caller and need only an authenticated principal (401 otherwise): the provider is not
+ *   consulted.
  *
  * The actor of every write is the authenticated principal.
  *
  * @module
  */
 
-import type { Actor } from "@xtandard/kit/util";
+import { parseInput, type Actor } from "@xtandard/kit/util";
 import { intParam, json, mapError as kitMapError, type ErrorMap } from "@xtandard/kit/server";
 import {
   createRouter,
@@ -43,11 +44,15 @@ import { principalIdentity } from "../authorization/permissions.ts";
 import type { AnyPermissionsCatalog, SubjectIdentity } from "../catalog.ts";
 import type { AnyPermissions, SubjectSummary, SubjectView } from "../engine.ts";
 import { UnknownRoleError } from "../errors.ts";
+import { relationSchemaView, type RelationTypeView } from "../relationships.ts";
 import type { CheckResult } from "../schema.ts";
 import {
   checkBodySchema,
   grantBodySchema,
   meCheckBodySchema,
+  meRelationBodySchema,
+  relationCheckBodySchema,
+  relationshipBodySchema,
   revokeBodySchema,
   subjectUpdateBodySchema,
 } from "./validation.ts";
@@ -68,6 +73,10 @@ export interface ApiContext {
    * read app facts. The caller can't supply `ctx` on that route.
    */
   checkContext?: (request: Request, subject: SubjectIdentity) => unknown;
+  /**
+   * The ReBAC subject of the caller for `POST /api/me/relation`. Default `user:{principal id}`.
+   */
+  relationSubject?: (principal: Principal) => string;
 }
 
 /** `GET /config` (and `/api/config`): the SPA bootstrap. */
@@ -104,6 +113,8 @@ export interface CatalogView {
   directGrants: boolean;
   /** Every leaf permix path of every role's rules tree, sorted (for the playground). */
   paths: string[];
+  /** The relation schema (ReBAC), `null` when the catalog declares none. */
+  relations: RelationTypeView[] | null;
 }
 
 /** `GET /api/subjects`. */
@@ -127,6 +138,7 @@ export type RouteTag =
   | "grants"
   | "history"
   | "check"
+  | "relationships"
   | "runtime";
 
 /** HTTP methods the router serves. */
@@ -219,6 +231,7 @@ export function catalogView(catalog: AnyPermissionsCatalog): CatalogView {
     managerRoles: [...(catalog.managerRoles as readonly string[])],
     directGrants: catalog.directGrants,
     paths: catalogPaths(catalog),
+    relations: catalog.relations ? relationSchemaView(catalog.relations) : null,
   };
 }
 
@@ -251,8 +264,10 @@ const COLLECTION: Record<PermissionsAction, PermissionsResource> = {
   "grants:read": { type: "grant" },
   "history:read": { type: "history" },
   "check:run": { type: "check" },
+  "relationships:read": { type: "relationship" },
   "grants:write": { type: "grant" },
   "roles:write": { type: "subject" },
+  "relationships:write": { type: "relationship" },
 };
 
 async function panelConfig(c: Call): Promise<PanelConfig> {
@@ -304,6 +319,24 @@ function callerOf(principal: Principal): SubjectIdentity {
 const subjectRes = (c: Call): PermissionsResource => ({ type: "subject", subject: c.params.id! });
 
 const truthy = (value: string | null): boolean => value === "true" || value === "1";
+
+/** The caller's ReBAC subject (`POST /api/me/relation`). */
+const relationSubjectOf = (c: Call, principal: Principal): string =>
+  c.ctx.relationSubject?.(principal) ?? `user:${principal.id}`;
+
+/** `?name=` or `undefined` when absent / empty. */
+const queryOf = (c: Call, name: string): string | undefined => c.query.get(name) || undefined;
+
+/** The relationship a request names: the JSON body, or `?object=&relation=&subject=` (DELETE). */
+async function relationshipOf(c: Call) {
+  if (queryOf(c, "object") === undefined) return c.body(relationshipBodySchema);
+  const fromQuery: Record<string, string> = {};
+  for (const name of ["object", "relation", "subject", "reason"]) {
+    const value = queryOf(c, name);
+    if (value !== undefined) fromQuery[name] = value;
+  }
+  return parseInput(relationshipBodySchema, fromQuery);
+}
 
 /** A role-only playground check runs as this placeholder (no record, no grants). */
 const ROLE_PREVIEW_ID = "\u0000role-preview";
@@ -584,6 +617,180 @@ const ROUTES: ApiRoute[] = [
     },
   },
 
+  // --- Admin: relationships (ReBAC, ADR 0013) -------------------------------------------------
+  {
+    method: "GET",
+    path: "/api/relationships",
+    operationId: "readRelationships",
+    summary: "Stored relationships by object (or type), relation and/or subject (paginated)",
+    tag: "relationships",
+    action: "relationships:read",
+    query: [
+      { name: "object", type: "string", description: "`type:id`, or a bare `type`." },
+      { name: "relation", type: "string", description: "One relation." },
+      { name: "subject", type: "string", description: "Exactly this subject reference." },
+      { name: "limit", type: "integer", description: "Page size, 1–1000 (default 100)." },
+      { name: "cursor", type: "string", description: "The previous page's `nextCursor`." },
+    ],
+    resource: (c) => ({
+      type: "relationship",
+      ...(queryOf(c, "object") ? { object: queryOf(c, "object")! } : {}),
+      ...(queryOf(c, "relation") ? { relation: queryOf(c, "relation")! } : {}),
+      ...(queryOf(c, "subject") ? { subject: queryOf(c, "subject")! } : {}),
+    }),
+    response: { status: 200, schema: "RelationshipPage", description: "A page of relationships" },
+    async handle(c) {
+      const limit = intParam(c.query.get("limit"), { name: "limit" });
+      const query: Record<string, unknown> = {};
+      for (const name of ["object", "relation", "subject", "cursor"]) {
+        const value = queryOf(c, name);
+        if (value !== undefined) query[name] = value;
+      }
+      if (limit !== undefined) query.limit = limit;
+      return json(await c.ctx.engine.readRelationships(query));
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/relationships",
+    operationId: "writeRelationship",
+    summary: "Write a relationship (idempotent: 201 when created, 200 when it already existed)",
+    description:
+      "Validated against the catalog's relation schema (400 `INVALID_RELATION` when the schema doesn't allow the subject on that relation).",
+    tag: "relationships",
+    action: "relationships:write",
+    async resource(c) {
+      const { object, relation, subject } = await c.body(relationshipBodySchema);
+      return { type: "relationship", object, relation, subject };
+    },
+    body: "RelationshipInput",
+    response: { status: 201, schema: "WriteRelationshipResult", description: "Written" },
+    async handle(c) {
+      const body = await c.body(relationshipBodySchema);
+      const result = await c.ctx.engine.writeRelationship({ ...body, actor: actorOf(c) });
+      return json(result, result.created ? 201 : 200);
+    },
+  },
+  {
+    method: "DELETE",
+    path: "/api/relationships",
+    operationId: "deleteRelationship",
+    summary: "Delete a relationship (idempotent: `removed: false` when absent)",
+    description:
+      "The tuple comes from the JSON body `{ object, relation, subject, reason? }` or the `?object=&relation=&subject=&reason=` query.",
+    tag: "relationships",
+    action: "relationships:write",
+    query: [
+      { name: "object", type: "string", description: "When there is no body." },
+      { name: "relation", type: "string", description: "When there is no body." },
+      { name: "subject", type: "string", description: "When there is no body." },
+      { name: "reason", type: "string", description: "When there is no body." },
+    ],
+    async resource(c) {
+      const { object, relation, subject } = await relationshipOf(c);
+      return { type: "relationship", object, relation, subject };
+    },
+    body: "RelationshipInput",
+    bodyRequired: false,
+    response: {
+      status: 200,
+      schema: "DeleteRelationshipResult",
+      description: "Deleted (or nothing to do)",
+    },
+    async handle(c) {
+      const tuple = await relationshipOf(c);
+      return json(await c.ctx.engine.deleteRelationship({ ...tuple, actor: actorOf(c) }));
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/relationships/check",
+    operationId: "checkRelation",
+    summary:
+      "Does a subject have a relation on an object? With the path of relations that decided it",
+    description: "A denial is `200` with `allowed: false` and an empty `path`.",
+    tag: "relationships",
+    action: "relationships:read",
+    async resource(c) {
+      const { object, relation, subject } = await c.body(relationCheckBodySchema);
+      return { type: "relationship", object, relation, subject };
+    },
+    body: "RelationCheckInput",
+    response: { status: 200, schema: "RelationCheckResult", description: "The decision" },
+    async handle(c) {
+      return json(
+        await c.ctx.engine.checkRelation((await c.body(relationCheckBodySchema)) as never),
+      );
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/relationships/objects",
+    operationId: "listObjects",
+    summary: "The objects of a type on which a subject has a relation",
+    description:
+      "A walk backwards over the reverse index, bounded by `maxDepth`; fine for app-scale data (see docs/REBAC.md).",
+    tag: "relationships",
+    action: "relationships:read",
+    query: [
+      {
+        name: "subject",
+        type: "string",
+        description: "`user:ana`, `group:eng#member`.",
+        required: true,
+      },
+      { name: "relation", type: "string", description: "A relation of `type`.", required: true },
+      { name: "type", type: "string", description: "The object type.", required: true },
+    ],
+    resource: (c) => ({
+      type: "relationship",
+      ...(queryOf(c, "subject") ? { subject: queryOf(c, "subject")! } : {}),
+      ...(queryOf(c, "relation") ? { relation: queryOf(c, "relation")! } : {}),
+    }),
+    response: { status: 200, schema: "ObjectList", description: "Objects, sorted" },
+    async handle(c) {
+      const objects = await c.ctx.engine.listObjects({
+        subject: c.query.get("subject") ?? "",
+        relation: c.query.get("relation") ?? "",
+        type: c.query.get("type") ?? "",
+      } as never);
+      return json({ objects });
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/relationships/subjects",
+    operationId: "listRelationSubjects",
+    summary: "The subjects that have a relation on an object (usersets expanded)",
+    tag: "relationships",
+    action: "relationships:read",
+    query: [
+      { name: "object", type: "string", description: "`type:id`.", required: true },
+      {
+        name: "relation",
+        type: "string",
+        description: "A relation of the object's type.",
+        required: true,
+      },
+      { name: "type", type: "string", description: "Only subjects of this type." },
+    ],
+    resource: (c) => ({
+      type: "relationship",
+      ...(queryOf(c, "object") ? { object: queryOf(c, "object")! } : {}),
+      ...(queryOf(c, "relation") ? { relation: queryOf(c, "relation")! } : {}),
+    }),
+    response: { status: 200, schema: "SubjectRefList", description: "Subjects, sorted" },
+    async handle(c) {
+      const type = queryOf(c, "type");
+      const subjects = await c.ctx.engine.listRelationSubjects({
+        object: c.query.get("object") ?? "",
+        relation: c.query.get("relation") ?? "",
+        ...(type !== undefined ? { type } : {}),
+      } as never);
+      return json({ subjects });
+    },
+  },
+
   // --- Runtime: the caller --------------------------------------------------------------------
   {
     method: "GET",
@@ -622,6 +829,30 @@ const ROUTES: ApiRoute[] = [
       return json(serializeCheck((await ability.checkAsync(body.path, body.data)) as CheckResult));
     },
   },
+  {
+    method: "POST",
+    path: "/api/me/relation",
+    operationId: "meRelation",
+    summary: "Does the caller have a relation on an object? (ReBAC, with the path)",
+    description:
+      "The caller is the subject `user:{id}` unless the server's `relationSubject` option maps it. Advisory for UI gating; enforce on the server.",
+    tag: "runtime",
+    authenticate: true,
+    runtime: true,
+    body: "MeRelationInput",
+    response: { status: 200, schema: "RelationCheckResult", description: "The decision" },
+    async handle(c) {
+      if (!c.principal) return NO_PRINCIPAL();
+      const body = await c.body(meRelationBodySchema);
+      return json(
+        await c.ctx.engine.checkRelation({
+          subject: relationSubjectOf(c, c.principal),
+          relation: body.relation,
+          object: body.object,
+        } as never),
+      );
+    },
+  },
 ];
 
 /** The documented route table (every API route, in match order). */
@@ -651,6 +882,8 @@ export const ERRORS: ErrorMap = {
   NotFoundError: { status: 404, code: "NOT_FOUND" },
   ReadonlyError: { status: 423, code: "READONLY" },
   AsyncRuleError: { status: 500, code: "ASYNC_RULE" },
+  RelationSchemaError: { status: 400, code: "INVALID_RELATION" },
+  RelationDepthError: { status: 422, code: "RELATION_DEPTH" },
 };
 
 /** Build the API router for one panel. */

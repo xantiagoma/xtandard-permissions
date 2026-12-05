@@ -7,7 +7,7 @@ import {
 } from "../src/bridges/webhooks.ts";
 import type { AnyPermissions } from "../src/engine.ts";
 import { createTestPermissions } from "../src/testing.ts";
-import { catalog } from "./fixtures.ts";
+import { catalog, rebacCatalog } from "./fixtures.ts";
 
 const START = "2026-12-01T10:00:00.000Z";
 const actor = { id: "admin_1", name: "Ada", email: "ada@acme.test", type: "user" };
@@ -242,6 +242,70 @@ describe("webhooksHooks", () => {
         description: "A subject's stored role was set, changed or cleared.",
         groupName: "Permissions",
       },
+      {
+        name: "permissions.relationship_written",
+        description: "A relationship (ReBAC tuple) was written.",
+        groupName: "Permissions",
+      },
+      {
+        name: "permissions.relationship_deleted",
+        description: "A relationship (ReBAC tuple) was deleted.",
+        groupName: "Permissions",
+      },
     ]);
+  });
+});
+
+describe("relationship events", () => {
+  const tuple = { object: "doc:1", relation: "viewer", subject: "user:ana" };
+  async function relate(perms: AnyPermissions) {
+    await perms.writeRelationship({ ...tuple, actor, reason: "shared" });
+    await perms.writeRelationship({ ...tuple, actor }); // no-op
+    await perms.deleteRelationship({ ...tuple, actor: "admin_2", reason: "unshared" });
+    await perms.deleteRelationship(tuple); // no-op
+  }
+
+  test("audit records relationship_written / _deleted with the object as a target", async () => {
+    const recorded: AuditRecordInputLike[] = [];
+    const audit = { record: async (input: AuditRecordInputLike) => void recorded.push(input) };
+    const { perms } = createTestPermissions({
+      catalog: rebacCatalog,
+      now: START,
+      hooks: auditHooks(audit),
+    });
+    await relate(perms);
+    expect(recorded.map((r) => r.action)).toEqual([
+      "permissions.relationship_written",
+      "permissions.relationship_deleted",
+    ]);
+    expect(recorded[0]!.targets).toEqual([
+      { type: "subject", id: "user:ana" },
+      { type: "object", id: "doc:1" },
+    ]);
+    expect(recorded[0]!.metadata).toMatchObject({ relation: "viewer", reason: "shared" });
+    expect(recorded[1]!.metadata).toMatchObject({ reason: "unshared" });
+  });
+
+  test("webhooks publish relationship_written / _deleted with a safe idempotency key", async () => {
+    const published: WebhooksPublishInputLike[] = [];
+    const webhooks = {
+      publish: async (_app: string, input: WebhooksPublishInputLike) => void published.push(input),
+    };
+    const { perms } = createTestPermissions({
+      catalog: rebacCatalog,
+      now: START,
+      hooks: webhooksHooks(webhooks, { application: "my-app" }),
+    });
+    await relate(perms);
+    expect(published.map((p) => p.eventType)).toEqual([
+      "permissions.relationship_written",
+      "permissions.relationship_deleted",
+    ]);
+    expect(published[0]!.payload).toMatchObject({
+      subject: "user:ana",
+      relationship: tuple,
+      actor: "admin_1",
+    });
+    expect(published[1]!.idempotencyKey).toMatch(/^[a-zA-Z0-9._-]+$/);
   });
 });

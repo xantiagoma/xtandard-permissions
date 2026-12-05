@@ -1,5 +1,6 @@
 /**
- * `PermissionsProvider`, `useCan`, `useAbility`, `useExplain`, `<Can>` and
+ * `PermissionsProvider`, `useCan`, `useAbility`, `useExplain`, `<Can>`, `useRelation` (ReBAC,
+ * server-backed and cached) and
  * `createPermissionsReact<typeof catalog>()` for gating your product UI with the
  * shared catalog: the provider rebuilds the subject's ability from a snapshot
  * (`perms.snapshot(subject)` on the server, or the panel's `GET /api/me`) and

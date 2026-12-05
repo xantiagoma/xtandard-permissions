@@ -27,7 +27,17 @@ import {
   type CreateFetchHandlerResult,
   type PermissionsPanelOptions,
 } from "../server/create-fetch-handler.ts";
-import { guardEngine, guardFetch, type PathOf, type RequirePermissionOptions } from "./guard.ts";
+import {
+  guardEngine,
+  guardFetch,
+  guardFetchRelation,
+  relationGuardEngine,
+  type PathOf,
+  type RelationDecision,
+  type RelationObjectInput,
+  type RequirePermissionOptions,
+  type RequireRelationOptions,
+} from "./guard.ts";
 
 /** Create a Bun-ready panel handler (`fetch` + `engine` + `openapi`). */
 export function permissionsPanel<
@@ -57,4 +67,36 @@ export function requirePermission<E extends AnyPermissions>(
   return (handler) => guardFetch(guardEngine(engine), path, options, handler);
 }
 
-export type { CreateFetchHandlerResult, PermissionsPanelOptions, RequirePermissionOptions };
+/** A Bun route handler that also receives the allowing relationship decision. */
+export type RelationGuardedBunHandler = (
+  request: Request,
+  decision: RelationDecision,
+) => Response | Promise<Response>;
+
+/**
+ * Guard a Bun route with a relationship (ReBAC): the caller (`user:{id}` unless `subjectRef`) must
+ * have `relation` on the object (fixed, or from the request). `401` / `403` JSON when denied.
+ *
+ * ```ts
+ * const canEdit = requireRelation(perms, "editor", (req) => `doc:${new URL(req.url).searchParams.get("id")}`, { provider });
+ * Bun.serve({ routes: { "/api/doc": { PUT: canEdit((req, decision) => Response.json(decision)) } } });
+ * ```
+ */
+export function requireRelation<E extends AnyPermissions>(
+  engine: E,
+  relation: string,
+  object: RelationObjectInput<Request>,
+  options: RequireRelationOptions<Request>,
+): (handler: RelationGuardedBunHandler) => (request: Request) => Promise<Response> {
+  return (handler) =>
+    guardFetchRelation(relationGuardEngine(engine), relation, object, options, handler);
+}
+
+export type {
+  CreateFetchHandlerResult,
+  PermissionsPanelOptions,
+  RelationDecision,
+  RelationObjectInput,
+  RequirePermissionOptions,
+  RequireRelationOptions,
+};

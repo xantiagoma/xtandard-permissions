@@ -32,7 +32,19 @@
  */
 
 // Catalog (also at /catalog)
-export { definePermissions, fromAuthorization } from "./catalog.ts";
+export {
+  computed,
+  definePermissions,
+  defineRelations,
+  direct,
+  exclusion,
+  from,
+  fromAuthorization,
+  intersection,
+  RelationDepthError,
+  RelationSchemaError,
+  union,
+} from "./catalog.ts";
 export type {
   AnyPermissionsCatalog,
   PermissionUnion,
@@ -45,8 +57,15 @@ export type {
   PermissionsCatalog,
   PermissionsConfig,
   PermissionsSubject,
+  NoRelations,
+  ObjectRef,
+  RelationExpr,
+  RelationSchema,
+  RelationsOf,
+  RelationTuple,
   RoleOf,
   SubjectIdentity,
+  SubjectRef,
 } from "./catalog.ts";
 
 // Policy primitives (re-exported from @xtandard/lib/policy/permix)
@@ -72,7 +91,12 @@ export {
   actorSchema,
   grantInputSchema,
   historyQuerySchema,
+  listObjectsQuerySchema,
   listQuerySchema,
+  listRelationSubjectsQuerySchema,
+  relationCheckSchema,
+  relationshipInputSchema,
+  relationshipQuerySchema,
   revokeInputSchema,
   setRoleInputSchema,
   upsertSubjectInputSchema,
@@ -90,6 +114,10 @@ export type {
   InstantInput,
   ListQuery,
   PermissionsSnapshot,
+  Relationship,
+  RelationshipInput,
+  RelationshipPage,
+  RelationshipQuery,
   RevokeInput,
   SetRoleInput,
   SubjectRecord,
@@ -111,6 +139,22 @@ export type {
   SubjectSummary,
   SubjectView,
 } from "./engine.ts";
+
+// Relationships (ReBAC, ADR 0013): the engine's relationship methods
+export type {
+  DeleteRelationshipResult,
+  ListObjectsQuery,
+  ListRelationSubjectsQuery,
+  LoadRelationsOptions,
+  RelationCheckQuery,
+  RelationCheckResult,
+  RelationFacts,
+  RelationshipsApi,
+  RelationsOptions,
+  RepairReport,
+  WriteRelationshipResult,
+} from "./relationships.ts";
+export type { RelationExplanation } from "./policy.ts";
 
 // Auth provider contract (ADR 0006); implementations live in `auth/{better-auth,session,jwt}`
 export { normalizeRoles, splitRoles, subjectOf, toKitAuth } from "./auth-provider/index.ts";

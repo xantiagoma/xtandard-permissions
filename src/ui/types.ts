@@ -14,8 +14,12 @@ export type {
   HistoryPage,
   HistoryType,
   PermissionsSnapshot,
+  Relationship,
+  RelationshipPage,
   SubjectRecord,
 } from "../schema.ts";
+export type { RelationTypeView, RelationView } from "../relationships.ts";
+import type { RelationTypeView } from "../relationships.ts";
 export type { SubjectSummary, SubjectView } from "../engine.ts";
 import type { SubjectView } from "../engine.ts";
 export type { CheckExplanation } from "../policy.ts";
@@ -33,8 +37,10 @@ export type PanelAction =
   | "grants:read"
   | "history:read"
   | "check:run"
+  | "relationships:read"
   | "grants:write"
   | "roles:write"
+  | "relationships:write"
   | (string & {});
 
 /** `GET /config` (and the bootstrap the panel injects into `index.html`). */
@@ -80,6 +86,22 @@ export interface CatalogView {
   directGrants: boolean;
   /** Every leaf rule path (`"post.publish"`) of every role, sorted, for the playground. */
   paths: string[];
+  /** The relation schema (ReBAC); `null` (or absent, an older server) when there is none. */
+  relations?: RelationTypeView[] | null;
+}
+
+/** `POST /api/relationships` / `DELETE /api/relationships` body. */
+export interface RelationshipBody {
+  object: string;
+  relation: string;
+  subject: string;
+  reason?: string;
+}
+
+/** `POST /api/relationships/check` result: the decision and the chain of relations. */
+export interface RelationCheckResult {
+  allowed: boolean;
+  path: string[];
 }
 
 /** `POST /api/grants` body. */

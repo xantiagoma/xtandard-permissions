@@ -3,7 +3,8 @@
  * catalog module via `--catalog <path>` (or `PERMISSIONS_CATALOG`), the storage via `--storage`
  * (or `STORAGE_DRIVER` + the driver env vars, like the sibling products and the standalone app).
  *
- * Commands: `serve` (panel + API, no Docker), `check`, `grant`, `revoke`, `list`, `history` and
+ * Commands: `serve` (panel + API, no Docker), `check`, `grant`, `revoke`, `list`, `history`,
+ * `rel` (relationships: `write`, `delete`, `check`, `list`, `objects`, `subjects`, `repair`) and
  * `catalog` (prints the catalog JSON, no storage).
  *
  * @module
@@ -173,6 +174,22 @@ Commands:
                                     Grant / revoke / role history, newest first.
   catalog                           Print the catalog JSON (roles, permissions, paths; no storage).
 
+Relationships (ReBAC; the catalog needs \`relations\`):
+  rel write --object <type:id> --relation <r> --subject <ref> [--reason <text>]
+                                    Store a relationship (idempotent). <ref>: user:ana,
+                                    group:eng#member or user:*.
+  rel delete --object <type:id> --relation <r> --subject <ref> [--reason <text>]
+                                    Delete it (idempotent).
+  rel check --subject <ref> --relation <r> --object <type:id>
+                                    Print { allowed, path } (exit 2 when denied).
+  rel list [--object <type:id|type>] [--relation <r>] [--subject <ref>] [--limit <n>] [--cursor <c>] [--json]
+                                    Stored relationships.
+  rel objects --subject <ref> --relation <r> --type <type>
+                                    Objects of <type> on which <ref> has <r>.
+  rel subjects --object <type:id> --relation <r> [--type <type>]
+                                    Subjects with <r> on <object> (usersets expanded).
+  rel repair                        Restore lost reverse-index keys.
+
 Global options:
   --catalog <path>                  Module exporting \`permissions\` (or \`catalog\`, or default).
                                     Env: PERMISSIONS_CATALOG.
@@ -255,7 +272,8 @@ const print = (value: unknown): void => {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 };
 
-const COMMANDS = ["serve", "check", "grant", "revoke", "list", "history", "catalog"];
+const COMMANDS = ["serve", "check", "grant", "revoke", "list", "history", "rel", "catalog"];
+const REL_COMMANDS = ["write", "delete", "check", "list", "objects", "subjects", "repair"];
 
 /** Entry point. Returns the process exit code (0 ok, 1 error, 2 denied). */
 export async function run(argv: string[]): Promise<number> {
@@ -400,7 +418,9 @@ export async function run(argv: string[]): Promise<number> {
           const what =
             e.type === "role"
               ? `role ${e.previousRole ?? "—"} → ${e.role ?? "—"}`
-              : `${e.type} ${e.permission}`;
+              : e.type === "relate" || e.type === "unrelate"
+                ? `${e.type} ${e.object}#${e.relation}`
+                : `${e.type} ${e.permission}`;
           process.stdout.write(
             `${e.at}  ${e.subject}  ${what}  by ${e.actor ?? "system"}${e.reason ? `  "${e.reason}"` : ""}\n`,
           );
@@ -408,6 +428,8 @@ export async function run(argv: string[]): Promise<number> {
         if (page.nextCursor) process.stdout.write(`… more (--cursor ${page.nextCursor})\n`);
         return 0;
       }
+      case "rel":
+        return await rel(engine, _[1], flags);
     }
     return 1;
   } catch (err) {
@@ -420,6 +442,121 @@ export async function run(argv: string[]): Promise<number> {
   } finally {
     await engine?.close().catch(() => {});
   }
+}
+
+/** The `rel` subcommands (relationships, ADR 0013). Returns the exit code. */
+async function rel(
+  engine: AnyPermissions,
+  sub: string | undefined,
+  flags: Record<string, string | boolean>,
+): Promise<number> {
+  if (!sub || !REL_COMMANDS.includes(sub)) {
+    throw new UsageError(
+      `Usage: rel <${REL_COMMANDS.join(" | ")}> … (see --help)${sub ? `\nUnknown: rel ${sub}` : ""}`,
+    );
+  }
+  const tuple = (usage: string) => {
+    required(flags, ["object", "relation", "subject"], usage);
+    const reason = str(flags.reason);
+    return {
+      object: str(flags.object)!,
+      relation: str(flags.relation)!,
+      subject: str(flags.subject)!,
+      actor: CLI_ACTOR,
+      ...(reason !== undefined ? { reason } : {}),
+    };
+  };
+  switch (sub) {
+    case "write":
+      print(
+        await engine.writeRelationship(
+          tuple("rel write --object <o> --relation <r> --subject <s>"),
+        ),
+      );
+      return 0;
+    case "delete":
+      print(
+        await engine.deleteRelationship(
+          tuple("rel delete --object <o> --relation <r> --subject <s>"),
+        ),
+      );
+      return 0;
+    case "check": {
+      required(
+        flags,
+        ["subject", "relation", "object"],
+        "rel check --subject <s> --relation <r> --object <o>",
+      );
+      const result = await engine.checkRelation({
+        subject: str(flags.subject)!,
+        relation: str(flags.relation)!,
+        object: str(flags.object)!,
+      } as never);
+      print(result);
+      return result.allowed ? 0 : 2;
+    }
+    case "list": {
+      const query: Record<string, unknown> = {};
+      for (const key of ["object", "relation", "subject", "cursor"]) {
+        const value = str(flags[key]);
+        if (value !== undefined) query[key] = value;
+      }
+      const limit = int(flags, "limit");
+      if (limit !== undefined) query.limit = limit;
+      const page = await engine.readRelationships(query);
+      if (flags.json === true) {
+        print(page);
+        return 0;
+      }
+      if (page.relationships.length === 0) process.stdout.write("No relationships.\n");
+      for (const r of page.relationships) {
+        const extra = [
+          r.createdBy ? `by ${r.createdBy}` : "",
+          r.reason ? `"${r.reason}"` : "",
+        ].filter(Boolean);
+        process.stdout.write(
+          `${r.object}#${r.relation}  ${r.subject}${extra.length ? `  (${extra.join(", ")})` : ""}\n`,
+        );
+      }
+      if (page.nextCursor) process.stdout.write(`… more (--cursor ${page.nextCursor})\n`);
+      return 0;
+    }
+    case "objects": {
+      required(
+        flags,
+        ["subject", "relation", "type"],
+        "rel objects --subject <s> --relation <r> --type <t>",
+      );
+      const objects = await engine.listObjects({
+        subject: str(flags.subject)!,
+        relation: str(flags.relation)!,
+        type: str(flags.type)!,
+      } as never);
+      if (flags.json === true) print({ objects });
+      else process.stdout.write(objects.length ? `${objects.join("\n")}\n` : "None.\n");
+      return 0;
+    }
+    case "subjects": {
+      required(
+        flags,
+        ["object", "relation"],
+        "rel subjects --object <o> --relation <r> [--type <t>]",
+      );
+      const type = str(flags.type);
+      const subjects = await engine.listRelationSubjects({
+        object: str(flags.object)!,
+        relation: str(flags.relation)!,
+        ...(type !== undefined ? { type } : {}),
+      } as never);
+      if (flags.json === true) print({ subjects });
+      else process.stdout.write(subjects.length ? `${subjects.join("\n")}\n` : "None.\n");
+      return 0;
+    }
+    case "repair":
+      print(await engine.repairRelationships());
+      return 0;
+  }
+  return 1;
 }
 
 /** The `serve` command: panel + API on `PORT`; never resolves while serving. */

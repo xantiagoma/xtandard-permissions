@@ -73,6 +73,9 @@ export const EXAMPLES: Record<string, ExampleConfig> = {
   jwt: server("jwt", {
     note: "jwtProvider + toKitAuth: Bearer tokens protect the panel and a route",
   }),
+  rebac: server("rebac", {
+    note: "relationships (ReBAC): nested teams and folders, requireRelation, listObjects, a rule over preloaded tuples",
+  }),
   "storage-drivers": script(
     "storage-drivers",
     "one grant scenario over memory / file / sqlite / libsql / postgres (PGlite) / unstorage",

@@ -41,14 +41,40 @@ export interface SubjectRecord {
   updatedAt: string;
 }
 
-/** The kinds of {@link HistoryEntry}. */
-export type HistoryType = "grant" | "revoke" | "role";
+/**
+ * A stored relationship (ReBAC tuple, ADR 0013): `subject` has `relation` on `object`. Stored at
+ * `perm/rel/{objectType}/{objectId}/{relation}/{subject}`, plus a reverse key for listing.
+ */
+export interface Relationship {
+  /** The object: `"doc:1"`. */
+  object: string;
+  /** A relation of the object's type: `"viewer"`. */
+  relation: string;
+  /** Who: `"user:ana"`, a userset `"group:eng#member"`, or a wildcard `"user:*"`. */
+  subject: string;
+  /** The actor id that wrote it: plain data, never a reference (ADR 0003). */
+  createdBy: string | null;
+  /** ISO-8601. */
+  createdAt: string;
+  /** Why it was written. */
+  reason?: string;
+}
 
-/** One append-only history entry. Stored at `perm/history/{subject}/{at}-{id}`. */
+/** The kinds of {@link HistoryEntry}. */
+export type HistoryType = "grant" | "revoke" | "role" | "relate" | "unrelate";
+
+/**
+ * One append-only history entry. Stored at `perm/history/{subject}/{at}-{id}`; for `relate` /
+ * `unrelate` the subject is the tuple's subject reference (`user:ana`, `group:eng#member`).
+ */
 export interface HistoryEntry {
   id: string;
   type: HistoryType;
   subject: string;
+  /** For `relate` / `unrelate`: the tuple's object. */
+  object?: string;
+  /** For `relate` / `unrelate`: the tuple's relation. */
+  relation?: string;
   /** For `grant` / `revoke`. */
   permission?: string;
   /** For `role`: the new role, `null` when the assignment was cleared. */
@@ -170,6 +196,64 @@ export const listQuerySchema = v.object({
   includeExpired: v.optional(v.boolean()),
 });
 
+const refPart = "[^:#]+";
+/** `type:id` (the id may hold `:`, `/`, `%`, non-ASCII, but not `#`, which starts a userset). */
+const objectRefSchema = v.pipe(
+  v.string(),
+  v.maxLength(512, "must be at most 512 characters"),
+  v.regex(new RegExp(`^${refPart}:[^#]+$`), 'must be "type:id" (no "#" in the id)'),
+);
+/** `type:id`, `type:id#relation` or `type:*`. */
+const subjectRefSchema = v.pipe(
+  v.string(),
+  v.maxLength(512, "must be at most 512 characters"),
+  v.regex(
+    new RegExp(`^${refPart}:[^#]+(#${refPart})?$`),
+    'must be "type:id", "type:id#relation" or "type:*"',
+  ),
+);
+
+/** Input of `writeRelationship()` / `deleteRelationship()`. */
+export const relationshipInputSchema = v.object({
+  object: objectRefSchema,
+  relation: nonEmpty,
+  subject: subjectRefSchema,
+  actor: v.optional(actorSchema),
+  reason: v.optional(reasonSchema),
+});
+
+/** Query of `readRelationships()`. */
+export const relationshipQuerySchema = v.object({
+  /** `type:id`, or just `type` for every object of a type. */
+  object: v.optional(v.pipe(v.string(), v.minLength(1, "must not be empty"))),
+  relation: v.optional(nonEmpty),
+  subject: v.optional(subjectRefSchema),
+  limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000))),
+  cursor: v.optional(v.string()),
+});
+
+/** Input of `checkRelation()`. */
+export const relationCheckSchema = v.object({
+  subject: subjectRefSchema,
+  relation: nonEmpty,
+  object: objectRefSchema,
+});
+
+/** Query of `listObjects()`. */
+export const listObjectsQuerySchema = v.object({
+  subject: subjectRefSchema,
+  relation: nonEmpty,
+  type: nonEmpty,
+});
+
+/** Query of `listRelationSubjects()`. */
+export const listRelationSubjectsQuerySchema = v.object({
+  object: objectRefSchema,
+  relation: nonEmpty,
+  /** Only subjects of this type. */
+  type: v.optional(nonEmpty),
+});
+
 /** Query of `history()`. */
 export const historyQuerySchema = v.object({
   subject: v.optional(nonEmpty),
@@ -230,6 +314,35 @@ export interface HistoryQuery {
   limit?: number;
   /** The `nextCursor` of the previous page. */
   cursor?: string;
+}
+
+/** Input of `writeRelationship()` / `deleteRelationship()`. */
+export interface RelationshipInput {
+  object: string;
+  relation: string;
+  subject: string;
+  actor?: string | Actor | null;
+  reason?: string;
+}
+
+/** Query of `readRelationships()`. Every field narrows; none: every relationship. */
+export interface RelationshipQuery {
+  /** `"doc:1"`, or a bare type (`"doc"`) for every object of that type. */
+  object?: string;
+  relation?: string;
+  /** Exactly this subject reference (`user:ana`, `group:eng#member`, `user:*`). */
+  subject?: string;
+  /** Page size, 1–1000. Default 100. */
+  limit?: number;
+  /** The `nextCursor` of the previous page. */
+  cursor?: string;
+}
+
+/** A page of relationships, sorted by object, relation, subject. */
+export interface RelationshipPage {
+  relationships: Relationship[];
+  /** Pass as `cursor` for the next page; `null` at the end. */
+  nextCursor: string | null;
 }
 
 /** A page of history, newest first. */

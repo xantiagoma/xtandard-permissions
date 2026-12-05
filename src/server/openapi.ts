@@ -79,9 +79,89 @@ const schemas: Record<string, Schema> = {
       managerRoles: strings,
       directGrants: bool,
       paths: { ...strings, description: "Every leaf rule path of every role, sorted." },
+      relations: {
+        oneOf: [arrayOf("RelationTypeView"), { type: "null" }],
+        description: "The relation schema (ReBAC); `null` when the catalog declares none.",
+      },
     },
-    ["roles", "assignable", "guestRole", "defaultRole", "managerRoles", "directGrants", "paths"],
+    [
+      "roles",
+      "assignable",
+      "guestRole",
+      "defaultRole",
+      "managerRoles",
+      "directGrants",
+      "paths",
+      "relations",
+    ],
   ),
+  RelationTypeView: obj(
+    {
+      type: str,
+      relations: {
+        type: "array",
+        items: obj(
+          {
+            name: str,
+            subjects: {
+              ...strings,
+              description:
+                'What may be stored: "user", "group#member", "user:*" (empty: computed only).',
+            },
+            rule: { ...str, description: "The rule on one line." },
+          },
+          ["name", "subjects", "rule"],
+        ),
+      },
+    },
+    ["type", "relations"],
+  ),
+  Relationship: obj(
+    {
+      object: { ...str, description: '"doc:1"' },
+      relation: str,
+      subject: { ...str, description: '"user:ana", "group:eng#member" or "user:*"' },
+      createdBy: nullableStr,
+      createdAt: time,
+      reason: str,
+    },
+    ["object", "relation", "subject", "createdBy", "createdAt"],
+  ),
+  RelationshipPage: obj({ relationships: arrayOf("Relationship"), nextCursor: nullableStr }, [
+    "relationships",
+    "nextCursor",
+  ]),
+  RelationshipInput: obj(
+    { object: str, relation: str, subject: str, reason: { ...str, maxLength: 1000 } },
+    ["object", "relation", "subject"],
+  ),
+  WriteRelationshipResult: obj({ relationship: ref("Relationship"), created: bool }, [
+    "relationship",
+    "created",
+  ]),
+  DeleteRelationshipResult: obj(
+    { removed: bool, relationship: { oneOf: [ref("Relationship"), { type: "null" }] } },
+    ["removed", "relationship"],
+  ),
+  RelationCheckInput: obj({ subject: str, relation: str, object: str }, [
+    "subject",
+    "relation",
+    "object",
+  ]),
+  MeRelationInput: obj({ relation: str, object: str }, ["relation", "object"]),
+  RelationCheckResult: obj(
+    {
+      allowed: bool,
+      path: {
+        ...strings,
+        description:
+          'When allowed, the hops from the object to the subject, e.g. ["doc:1#viewer", "folder:7#viewer (from doc:1#parent)", "group:eng#member", "user:ana"].',
+      },
+    },
+    ["allowed", "path"],
+  ),
+  ObjectList: obj({ objects: strings }, ["objects"]),
+  SubjectRefList: obj({ subjects: strings }, ["subjects"]),
   SubjectSummary: obj({ id: str, role: nullableStr, name: str, email: str, grantCount: int }, [
     "id",
     "role",
@@ -142,8 +222,10 @@ const schemas: Record<string, Schema> = {
   HistoryEntry: obj(
     {
       id: str,
-      type: { type: "string", enum: ["grant", "revoke", "role"] },
+      type: { type: "string", enum: ["grant", "revoke", "role", "relate", "unrelate"] },
       subject: str,
+      object: { ...str, description: "For relate / unrelate." },
+      relation: { ...str, description: "For relate / unrelate." },
       permission: str,
       role: nullableStr,
       previousRole: nullableStr,
@@ -241,15 +323,16 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): Record<strin
     title: options.title ?? "@xtandard/permissions",
     version: options.version ?? "1",
     description:
-      "Permissions admin API (catalog, subjects, grants, roles, history, check playground) and runtime API for the caller (`/api/me`). A denial is not an error: checks answer 200 with `allowed: false`.",
+      "Permissions admin API (catalog, subjects, grants, roles, relationships, history, check playground) and runtime API for the caller (`/api/me`). A denial is not an error: checks answer 200 with `allowed: false`.",
     ...(options.basePath !== undefined ? { basePath: options.basePath } : {}),
     tags: [
       { name: "panel", description: "Bootstrap, health, this document" },
       { name: "catalog", description: "Roles, assignable permissions, rule paths" },
       { name: "subjects", description: "Subjects and their stored roles" },
       { name: "grants", description: "Grant and revoke assignable permissions" },
-      { name: "history", description: "Grant / revoke / role history" },
+      { name: "history", description: "Grant / revoke / role / relationship history" },
       { name: "check", description: "Check playground" },
+      { name: "relationships", description: "Relationship tuples (ReBAC): write, check, list" },
       { name: "runtime", description: "The caller's own snapshot and checks" },
     ],
     schemas,
@@ -263,6 +346,13 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): Record<strin
         responses["200"] = {
           description: "Already granted (unchanged)",
           content: { "application/json": { schema: ref("GrantResult") } },
+        };
+      }
+      if (spec.operationId === "writeRelationship") {
+        const responses = out.responses as Record<string, Schema>;
+        responses["200"] = {
+          description: "Already stored (unchanged)",
+          content: { "application/json": { schema: ref("WriteRelationshipResult") } },
         };
       }
       return out;

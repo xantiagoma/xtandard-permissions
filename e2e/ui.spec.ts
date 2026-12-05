@@ -201,3 +201,104 @@ test("a read-only principal sees the panel without write controls", async ({ pag
   await expect(page.getByRole("button", { name: "Grant permission" })).toHaveCount(0);
   await expect(nav(page, "Check")).toBeVisible();
 });
+
+test("relationships: browse by object and subject, effective subjects and objects", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await nav(page, "Relationships").click();
+  await expect(page).toHaveURL(/\/relationships$/);
+  await expect(page.getByRole("heading", { name: "Relationships" })).toBeVisible();
+  const table = page.getByRole("table", { name: "Relationships" });
+  await expect(table.getByRole("row").filter({ hasText: "doc:press-kit" })).toContainText("user:*");
+
+  await page.getByRole("textbox", { name: "Object" }).fill("doc:travel-policy");
+  await page.getByRole("combobox", { name: "Relation" }).click();
+  await page.getByRole("option", { name: "viewer", exact: true }).click();
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(/object=doc%3Atravel-policy/);
+  // Nothing stored on doc:travel-policy#viewer, but the folder tree and the teams grant it.
+  await expect(page.getByText("No relationships match.")).toBeVisible();
+  const effective = page.getByTestId("effective-subjects");
+  for (const who of ["user:usr_ada", "user:usr_bruno", "user:usr_chen", "user:usr_jo"]) {
+    await expect(effective).toContainText(who);
+  }
+
+  // By subject: click a subject, then ask where it is a viewer.
+  await page.goto("/relationships?subject=user%3Ausr_jo&relation=viewer");
+  await expect(page.getByTestId("effective-objects")).toContainText("doc:travel-policy");
+  await expect(page.getByTestId("effective-objects")).toContainText("folder:handbook");
+  await expect(page.getByTestId("effective-objects")).toContainText("doc:press-kit");
+});
+
+test("relationships: write with schema-aware pickers and a reason, then delete", async ({
+  page,
+}) => {
+  await page.goto("/relationships");
+  await page.getByRole("button", { name: "Write relationship" }).click();
+  const d = dialog(page);
+  await d.getByRole("combobox", { name: "Object type" }).click();
+  await page.getByRole("option", { name: "doc", exact: true }).click();
+  await d.getByLabel("Object id").fill("roadmap");
+  await d.getByRole("combobox", { name: "Relation" }).click();
+  await page.getByRole("option", { name: "editor", exact: true }).click();
+  await d.getByRole("combobox", { name: "Subject kind" }).click();
+  await page.getByRole("option", { name: "team#member", exact: true }).click();
+  await d.getByLabel("Subject id").fill("editorial");
+  await expect(d).toContainText("doc:roadmap#editor@team:editorial#member");
+  await d.getByLabel("Reason").fill("Q3 planning");
+  await d.getByRole("button", { name: "Write" }).click();
+  await expect(d).toHaveCount(0);
+
+  await page.goto("/relationships?object=doc%3Aroadmap");
+  const row = page
+    .getByRole("table", { name: "Relationships" })
+    .getByRole("row")
+    .filter({ hasText: "team:editorial#member" });
+  await expect(row).toContainText("Q3 planning");
+  await expect(row).toContainText("usr_ada");
+
+  await row.getByRole("button", { name: /Delete doc:roadmap#editor/ }).click();
+  await dialog(page).getByLabel("Reason").fill("Plan shipped");
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("No relationships match.")).toBeVisible();
+
+  await page.goto("/history?subject=team%3Aeditorial%23member");
+  const history = page.getByRole("table", { name: "History" });
+  await expect(history.getByRole("row").filter({ hasText: "unrelate" })).toContainText(
+    "Plan shipped",
+  );
+  await expect(history.getByRole("row").filter({ hasText: "Q3 planning" })).toContainText(
+    "doc:roadmap#editor",
+  );
+});
+
+test("check playground: ReBAC mode shows the explain path", async ({ page }) => {
+  await page.goto("/check");
+  await page.getByRole("button", { name: "Relation (ReBAC)" }).click();
+  await page.getByLabel("Subject", { exact: true }).fill("user:usr_jo");
+  await page.getByLabel("Object", { exact: true }).fill("doc:travel-policy");
+  await page.getByRole("combobox", { name: "Relation" }).click();
+  await page.getByRole("option", { name: "viewer", exact: true }).click();
+  await page.getByRole("button", { name: "Run check" }).click();
+  const result = page.getByTestId("relation-result");
+  await expect(result).toHaveAttribute("data-allowed", "true");
+  const path = page.getByTestId("relation-path");
+  await expect(path.getByRole("listitem").first()).toContainText("doc:travel-policy#viewer");
+  await expect(path).toContainText("team:interns#member");
+  await expect(path.getByRole("listitem").last()).toContainText("user:usr_jo");
+
+  // Jo is blocked: a viewer, but not a reader.
+  await page.getByRole("combobox", { name: "Relation" }).click();
+  await page.getByRole("option", { name: "reader", exact: true }).click();
+  await page.getByRole("button", { name: "Run check" }).click();
+  await expect(result).toHaveAttribute("data-allowed", "false");
+});
+
+test("a read-only principal browses relationships without write controls", async ({ page }) => {
+  await page.goto("/viewer/relationships");
+  await expect(page.getByRole("heading", { name: "Relationships" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Relationships" })).toContainText("team:editorial");
+  await expect(page.getByRole("button", { name: "Write relationship" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
+});

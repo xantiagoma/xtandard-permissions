@@ -56,9 +56,10 @@ better-auth's access control checks static roles with no per-user grants or hist
 `@xtandard/permissions` is the missing piece: a **typed catalog in code**, **per-user grants in any
 storage** (unique and idempotent on every driver), **synchronous checks with reasons** evaluated by
 `@xtandard/lib/policy` and permix, **auth-library integrations** (better-auth first), and an admin
-panel — embedded in your app. Relationship-based access ("editors of the parent folder") is being added
-in-process ([ADR 0013](./docs/ADR/0013-rebac.md)); a Zanzibar server, policy languages and identity stay
-out of scope ([non-goals](./docs/ADR/0012-non-goals.md)).
+panel — embedded in your app. **Relationship-based access** ("editors of the parent folder") runs
+in-process too: a relation schema in the catalog, tuples in the same storage
+([Relationships](./docs/REBAC.md), [ADR 0013](./docs/ADR/0013-rebac.md)); a Zanzibar server, policy
+languages and identity stay out of scope ([non-goals](./docs/ADR/0012-non-goals.md)).
 
 ## Quick start
 
@@ -163,11 +164,16 @@ decided. A rule that returns a Promise never reads as "allowed": the synchronous
 - **Grants are data** — one key per (subject, permission): unique on every driver, idempotent
   `grant()` / `revoke()`, optional expiry, a reason, and `grantedBy` as a plain id (deleting the admin
   never breaks a grant).
-- **History** — every grant, revoke and role change, newest first, paginated.
+- **Relationships (ReBAC)** — a Zanzibar-style relation schema in the catalog (groups, nested
+  folders, public links, block lists), tuples in your storage, `checkRelation` with the path that
+  decided it, `listObjects` / `listRelationSubjects`, `requireRelation` guards, a panel view and
+  `useRelation`. → [Relationships](./docs/REBAC.md)
+- **History** — every grant, revoke, role change and relationship, newest first, paginated.
 - **Stored roles** — `setRole()` overrides the auth library's role per subject (the panel's "make
   admin").
 - **Hooks** — `before` (veto) / `after` (side effects) around every write. → [Hooks](./docs/HOOKS.md)
-- **Audit and webhooks** — `permissions.granted` / `.revoked` / `.role_changed` into
+- **Audit and webhooks** — `permissions.granted` / `.revoked` / `.role_changed` /
+  `.relationship_written` / `.relationship_deleted` into
   `@xtandard/audit` and `@xtandard/webhooks`. → [Ecosystem](./docs/ECOSYSTEM.md)
 - **Entitlements-aware** — pass `@xtandard/entitlements` decisions as `ctx`: "the plan pays for it
   **and** the role allows it".
@@ -292,7 +298,8 @@ docker run -p 3000:3000 -v $PWD/permissions.ts:/app/permissions.ts \
   -e AUTH_MODE=basic -e AUTH_PASSWORD_HASH='<scrypt hash>' xtandard-permissions
 ```
 
-`serve`, `check`, `grant`, `revoke`, `list`, `history` and `catalog` work on the same storage as your
+`serve`, `check`, `grant`, `revoke`, `list`, `history`, `rel` (relationships: `write`, `delete`,
+`check`, `list`, `objects`, `subjects`, `repair`) and `catalog` work on the same storage as your
 app; the image serves the panel and the HTTP API with your catalog mounted. → [Deployment](./docs/DEPLOYMENT.md)
 
 ## Subpath exports
@@ -316,7 +323,7 @@ The `xtandard-permissions` bin is the CLI.
 ## Documentation
 
 [Getting started](./docs/GETTING_STARTED.md) · [Catalog](./docs/CATALOG.md) ·
-[Checks](./docs/CHECKS.md) · [Storage](./docs/STORAGE.md) · [Auth](./docs/AUTH.md) ·
+[Checks](./docs/CHECKS.md) · [Relationships](./docs/REBAC.md) · [Storage](./docs/STORAGE.md) · [Auth](./docs/AUTH.md) ·
 [Authorization](./docs/AUTHORIZATION.md) · [Hooks](./docs/HOOKS.md) ·
 [Ecosystem](./docs/ECOSYSTEM.md) · [HTTP API](./docs/HTTP_API.md) · [UI](./docs/UI.md) ·
 [React](./docs/REACT.md) · [Deployment](./docs/DEPLOYMENT.md) ·

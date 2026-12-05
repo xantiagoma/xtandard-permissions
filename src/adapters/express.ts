@@ -31,7 +31,18 @@ import {
   type CreateFetchHandlerResult,
   type PermissionsPanelOptions,
 } from "../server/create-fetch-handler.ts";
-import { evaluateGuard, guardEngine, type PathOf, type RequirePermissionOptions } from "./guard.ts";
+import {
+  evaluateGuard,
+  guardEngine,
+  evaluateRelationGuard,
+  relationGuardEngine,
+  relationOutcomeResponse,
+  type RelationDecision,
+  type RelationObjectInput,
+  type RequireRelationOptions,
+  type PathOf,
+  type RequirePermissionOptions,
+} from "./guard.ts";
 
 /** An Express handler with the panel's `engine` + `openapi` attached. */
 export type ExpressPermissionsHandler<
@@ -100,4 +111,46 @@ export function requirePermission<E extends AnyPermissions>(
   };
 }
 
-export type { PermissionsPanelOptions, RequirePermissionOptions };
+/**
+ * Express middleware guarding a route with a relationship (ReBAC): the caller (`user:{id}` unless
+ * `subjectRef`) must have `relation` on the object (`(req) => \`doc:${req.params.id}\``). `401` /
+ * `403` JSON for denials; otherwise sets `req.relation` (and `res.locals.relation`).
+ */
+export function requireRelation<E extends AnyPermissions>(
+  engine: E,
+  relation: string,
+  object: RelationObjectInput<ExRequest>,
+  options: RequireRelationOptions<ExRequest>,
+): (req: ExRequest, res: ExResponse, next: NextFunction) => void {
+  return (req, res, next) => {
+    (async () => {
+      const outcome = await evaluateRelationGuard(
+        relationGuardEngine(engine),
+        relation,
+        object,
+        options,
+        req,
+        requestOf,
+      );
+      if (outcome.allowed) {
+        (req as ExRequest & { relation?: RelationDecision }).relation = outcome.result;
+        res.locals.relation = outcome.result;
+        next();
+        return;
+      }
+      if (options.onDenied) {
+        await writeWebResponse(res, await relationOutcomeResponse(outcome, options, req));
+        return;
+      }
+      res.status(outcome.status).json(outcome.body);
+    })().catch(next);
+  };
+}
+
+export type {
+  PermissionsPanelOptions,
+  RelationDecision,
+  RelationObjectInput,
+  RequirePermissionOptions,
+  RequireRelationOptions,
+};

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { createCloudflareKvStorage, type KVNamespaceLike } from "../src/storage/cloudflare-kv.ts";
 import { isCompareAndSwap } from "../src/storage/contract.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 /**
@@ -45,6 +46,13 @@ runStorageContractTests(
 );
 
 runGrantContractTests(
+  "cloudflare-kv (fake binding)",
+  () => createCloudflareKvStorage({ namespace: fakeKv() }),
+  {
+    t: { describe, test, expect },
+  },
+);
+runRelationshipContractTests(
   "cloudflare-kv (fake binding)",
   () => createCloudflareKvStorage({ namespace: fakeKv() }),
   {

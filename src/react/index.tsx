@@ -76,7 +76,27 @@ export interface PermissionsProviderProps<C extends AnyPermissionsCatalog = AnyP
   refreshInterval?: number;
   /** Called when a load fails (the last good snapshot is kept). */
   onError?: (error: unknown) => void;
+  /**
+   * Answer `useRelation` yourself (your own route, a server action, a test double). Default: the
+   * panel at `baseUrl` (`POST /api/me/relation` for the caller, `POST /api/relationships/check`
+   * for another subject).
+   */
+  fetchRelation?: (query: RelationQueryInput) => Promise<RelationAnswer>;
   children?: React.ReactNode;
+}
+
+/** A `useRelation` query: `subject` absent = the caller. */
+export interface RelationQueryInput {
+  relation: string;
+  object: string;
+  subject?: string;
+}
+
+/** A relationship decision (`POST /api/me/relation`, `/api/relationships/check`). */
+export interface RelationAnswer {
+  allowed: boolean;
+  /** When allowed, the chain of relations that granted it. */
+  path: string[];
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- variance: an ability's `can` is contravariant in the definition.
@@ -100,6 +120,25 @@ export interface PermissionsContextValue<
   refresh: () => Promise<void>;
   /** Replace the snapshot (e.g. after a sign-in, from your own data). */
   setSnapshot: (snapshot: PermissionsSnapshot<R, P> | null) => void;
+  /** The provider's relationship cache (`useRelation`); `refresh()` clears it. */
+  relations: RelationCache;
+}
+
+/** Cached relationship answers of one provider, shared by every `useRelation`. */
+export interface RelationCache {
+  /** The cached answer (or the pending load) of a query; starts the load when absent. */
+  get(query: RelationQueryInput): RelationEntry;
+  /** Drop every cached answer (re-renders the hooks, which reload). */
+  clear(): void;
+  /** Subscribe to cache changes. */
+  subscribe(listener: () => void): () => void;
+}
+
+/** One cached relationship answer. */
+export interface RelationEntry {
+  answer: RelationAnswer | null;
+  error: unknown;
+  loading: boolean;
 }
 
 /* ─── Snapshot → ability ────────────────────────────────────────────────────── */
@@ -188,6 +227,86 @@ async function fetchMe(baseUrl: string, credentials: RequestCredentials) {
  * Holds the subject's snapshot and its ability for every hook and `<Can>` below it. Re-renders
  * only when the snapshot (or the subject facts / context) change.
  */
+async function postJson<T>(
+  url: string,
+  body: unknown,
+  credentials: RequestCredentials,
+): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    credentials,
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { error?: string; message?: string };
+      message = err.message ?? err.error ?? message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as T;
+}
+
+const relationKey = (q: RelationQueryInput) =>
+  JSON.stringify([q.subject ?? null, q.relation, q.object]);
+
+function createRelationCache(
+  load: () => ((query: RelationQueryInput) => Promise<RelationAnswer>) | undefined,
+): RelationCache {
+  let entries = new Map<string, RelationEntry>();
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  return {
+    get(query) {
+      const key = relationKey(query);
+      const cached = entries.get(key);
+      if (cached) return cached;
+      const fetcher = load();
+      if (!fetcher) {
+        const none: RelationEntry = {
+          answer: null,
+          error: new Error(
+            "useRelation needs `baseUrl` or `fetchRelation` on <PermissionsProvider>",
+          ),
+          loading: false,
+        };
+        entries.set(key, none);
+        return none;
+      }
+      const pending: RelationEntry = { answer: null, error: null, loading: true };
+      entries.set(key, pending);
+      const generation = entries;
+      fetcher(query).then(
+        (answer) => {
+          if (entries !== generation) return;
+          entries.set(key, { answer, error: null, loading: false });
+          notify();
+        },
+        (error: unknown) => {
+          if (entries !== generation) return;
+          entries.set(key, { answer: null, error, loading: false });
+          notify();
+        },
+      );
+      return pending;
+    },
+    clear() {
+      entries = new Map();
+      notify();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 export function PermissionsProvider<C extends AnyPermissionsCatalog>({
   catalog,
   snapshot: initial,
@@ -198,6 +317,7 @@ export function PermissionsProvider<C extends AnyPermissionsCatalog>({
   ctx,
   refreshInterval,
   onError,
+  fetchRelation,
   children,
 }: PermissionsProviderProps<C>): React.ReactElement {
   const seeded = initial !== undefined;
@@ -215,8 +335,29 @@ export function PermissionsProvider<C extends AnyPermissionsCatalog>({
   }
 
   // Keep the latest source in a ref so `refresh` stays stable across renders.
-  const source = React.useRef({ fetchSnapshot, baseUrl, credentials, onError });
-  source.current = { fetchSnapshot, baseUrl, credentials, onError };
+  const source = React.useRef({ fetchSnapshot, baseUrl, credentials, onError, fetchRelation });
+  source.current = { fetchSnapshot, baseUrl, credentials, onError, fetchRelation };
+
+  const [relations] = React.useState(() =>
+    createRelationCache(() => {
+      const s = source.current;
+      if (s.fetchRelation) return s.fetchRelation;
+      if (s.baseUrl === undefined) return undefined;
+      const base = s.baseUrl.replace(/\/$/, "");
+      return (q) =>
+        q.subject === undefined
+          ? postJson<RelationAnswer>(
+              `${base}/api/me/relation`,
+              { relation: q.relation, object: q.object },
+              s.credentials,
+            )
+          : postJson<RelationAnswer>(
+              `${base}/api/relationships/check`,
+              { subject: q.subject, relation: q.relation, object: q.object },
+              s.credentials,
+            );
+    }),
+  );
 
   const refresh = React.useCallback(async () => {
     const s = source.current;
@@ -227,6 +368,7 @@ export function PermissionsProvider<C extends AnyPermissionsCatalog>({
       setLoading(false);
       return;
     }
+    relations.clear();
     try {
       setSnapshot(await load());
       setError(null);
@@ -236,7 +378,7 @@ export function PermissionsProvider<C extends AnyPermissionsCatalog>({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [relations]);
 
   // Fetch on mount (and when the source changes) unless seeded by the server.
   React.useEffect(() => {
@@ -263,9 +405,17 @@ export function PermissionsProvider<C extends AnyPermissionsCatalog>({
     [catalog, snapshot, subjectKey, ctx],
   );
 
+  // A different subject (sign-in / sign-out) invalidates the caller's cached relationships.
+  const subjectId = snapshot?.subject.id ?? null;
+  const lastSubject = React.useRef(subjectId);
+  if (lastSubject.current !== subjectId) {
+    lastSubject.current = subjectId;
+    relations.clear();
+  }
+
   const value = React.useMemo<PermissionsContextValue>(
-    () => ({ snapshot, ability, loading, error, refresh, setSnapshot }),
-    [snapshot, ability, loading, error, refresh],
+    () => ({ snapshot, ability, loading, error, refresh, setSnapshot, relations }),
+    [snapshot, ability, loading, error, refresh, relations],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -343,6 +493,51 @@ export function Can({ path, data, fallback = null, loading, children }: CanProps
   return allowed ? (children ?? null) : fallback;
 }
 
+/** What {@link useRelation} returns. */
+export interface UseRelationResult {
+  /** `false` while loading and on errors. */
+  allowed: boolean;
+  /** When allowed, the chain of relations that granted it. */
+  path: string[];
+  loading: boolean;
+  error: unknown;
+}
+
+/**
+ * Does the caller (or `options.subject`) have `relation` on `object`? ReBAC (ADR 0013): answered
+ * by the server, since the tuples are not shipped to the browser, and cached by the provider
+ * (every hook asking the same question shares one request; `refresh()` and a change of subject
+ * clear the cache). Needs `baseUrl` (the panel's `POST /api/me/relation`; with `subject`,
+ * `POST /api/relationships/check`, which needs `relationships:read`) or `fetchRelation`.
+ *
+ * ```tsx
+ * const { allowed } = useRelation("editor", `doc:${doc.id}`);
+ * ```
+ */
+export function useRelation(
+  relation: string,
+  object: string,
+  options: { subject?: string } = {},
+): UseRelationResult {
+  const { relations } = usePermissions();
+  const query: RelationQueryInput = {
+    relation,
+    object,
+    ...(options.subject !== undefined ? { subject: options.subject } : {}),
+  };
+  const entry = React.useSyncExternalStore(
+    relations.subscribe,
+    () => relations.get(query),
+    () => relations.get(query),
+  );
+  return {
+    allowed: entry.answer?.allowed ?? false,
+    path: entry.answer?.path ?? [],
+    loading: entry.loading,
+    error: entry.error,
+  };
+}
+
 /* ─── Typed bindings ────────────────────────────────────────────────────────── */
 
 /** The typed hooks of one catalog (see {@link createPermissionsReact}). */
@@ -361,6 +556,7 @@ export interface PermissionsReact<C extends AnyPermissionsCatalog> {
   Can: <Path extends RulesPaths<DefinitionOf<C>>>(
     props: Omit<CanProps, "path" | "data"> & { path: Path; data?: PathData<DefinitionOf<C>, Path> },
   ) => React.ReactNode;
+  useRelation: typeof useRelation;
 }
 
 /**
@@ -380,5 +576,6 @@ export function createPermissionsReact<C extends AnyPermissionsCatalog>(): Permi
     useCan,
     useExplain,
     Can,
+    useRelation,
   } as unknown as PermissionsReact<C>;
 }

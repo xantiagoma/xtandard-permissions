@@ -54,9 +54,13 @@ flowchart LR
 | Storage        | one `Grant` per (subject, permission)                       | `perm/grants/{subject}/{permission}` |
 | Storage        | an optional `SubjectRecord`: stored role, display fields    | `perm/subjects/{subject}`            |
 | Storage        | the append-only history                                     | `perm/history/{subject}/{at}-{id}`   |
+| Catalog (code) | the relation schema (ReBAC), optional                       | —                                    |
+| Storage        | one `Relationship` per tuple, plus a reverse key            | `perm/rel/…`, `perm/relrev/…`        |
 
 Expiry is evaluated at check time against the engine's clock, so temporary access needs no background
-job. See [STORAGE.md](./STORAGE.md) for the guarantees.
+job. See [STORAGE.md](./STORAGE.md) for the guarantees. Relationship checks (ReBAC) read tuples
+through the lib's `createRelationChecker` with a storage reader; the lib evaluates, this package
+stores and lists ([REBAC.md](./REBAC.md), ADR 0013).
 
 ## Built on the family
 

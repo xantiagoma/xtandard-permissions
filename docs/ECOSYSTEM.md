@@ -72,11 +72,13 @@ await perms.grant({ subject: "user_1", permission: "post:moderate", actor: "admi
 // → audit.record({ tenant: "acme", action: "permissions.granted", actor: { id: "admin_1" }, targets: [subject, permission], … })
 ```
 
-| Hook event      | Audit action               | Targets                                 | Metadata                                                      |
-| --------------- | -------------------------- | --------------------------------------- | ------------------------------------------------------------- |
-| `grant.created` | `permissions.granted`      | `subject`, `permission`                 | `permission`, `grantedBy`, `grantedAt`, `expiresAt`, `reason` |
-| `grant.revoked` | `permissions.revoked`      | `subject`, `permission`                 | the same; `reason` is the revoker's                           |
-| `role.changed`  | `permissions.role_changed` | `subject`, `role` (absent when cleared) | `role`, `previous`, `reason`                                  |
+| Hook event             | Audit action                       | Targets                                 | Metadata                                                            |
+| ---------------------- | ---------------------------------- | --------------------------------------- | ------------------------------------------------------------------- |
+| `grant.created`        | `permissions.granted`              | `subject`, `permission`                 | `permission`, `grantedBy`, `grantedAt`, `expiresAt`, `reason`       |
+| `grant.revoked`        | `permissions.revoked`              | `subject`, `permission`                 | the same; `reason` is the revoker's                                 |
+| `role.changed`         | `permissions.role_changed`         | `subject`, `role` (absent when cleared) | `role`, `previous`, `reason`                                        |
+| `relationship.written` | `permissions.relationship_written` | `subject`, `object`                     | `object`, `relation`, `subject`, `createdBy`, `createdAt`, `reason` |
+| `relationship.deleted` | `permissions.relationship_deleted` | `subject`, `object`                     | the same; `reason` is the deleter's                                 |
 
 Each record carries `occurredAt` (the commit time), the `actor` when there was one
 (`{ id, type?, name?, email? }`) and a one-line `description` ("Granted post:moderate",
@@ -86,7 +88,7 @@ Each record carries `occurredAt` (the commit time), the `actor` when there was o
 | -------------- | ---------------- | ------------------------------------------------- |
 | `tenant`       | ambient context  | A tenant for every event, or `(event) => tenant`. |
 | `actionPrefix` | `"permissions."` | Prefix of the audit action.                       |
-| `events`       | all three        | Only these hook event types.                      |
+| `events`       | all              | Only these hook event types.                      |
 
 ## Webhooks — `@xtandard/permissions/bridges/webhooks`
 
@@ -108,11 +110,13 @@ const perms = createPermissions({
 });
 ```
 
-| Event type                 | Payload                                                                |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `permissions.granted`      | `{ subject, permission, grant, actor }`                                |
-| `permissions.revoked`      | `{ subject, permission, grant, actor, reason? }`                       |
-| `permissions.role_changed` | `{ subject, role, previous, actor, reason? }` (`role: null` = cleared) |
+| Event type                         | Payload                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `permissions.granted`              | `{ subject, permission, grant, actor }`                                |
+| `permissions.revoked`              | `{ subject, permission, grant, actor, reason? }`                       |
+| `permissions.role_changed`         | `{ subject, role, previous, actor, reason? }` (`role: null` = cleared) |
+| `permissions.relationship_written` | `{ subject, relationship, actor }`                                     |
+| `permissions.relationship_deleted` | `{ subject, relationship, actor, reason? }`                            |
 
 `actor` is the actor's id (or `null`). The idempotency key names the change — event, subject,
 permission and commit time — so a re-delivered hook dedupes.
@@ -121,7 +125,7 @@ permission and commit time — so a re-delivered hook dedupes.
 | ------------- | ---------------- | ----------------------------------------------------------------------------- |
 | `application` | required         | The webhooks application: a fixed key, or `(event) => key` (e.g. per tenant). |
 | `eventPrefix` | `"permissions."` | Prefix of the event type; change it together with the registered types.       |
-| `events`      | all three        | Only these hook event types.                                                  |
+| `events`      | all              | Only these hook event types.                                                  |
 
 Unlike the entitlements bridge (whose application defaults to the customer), `application` is
 required: a subject is a user, not a webhooks consumer.

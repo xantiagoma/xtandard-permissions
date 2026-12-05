@@ -7,6 +7,7 @@ import { MongoClient } from "mongodb";
 import { afterAll, describe, expect, test } from "vitest";
 import { createMongoStorage, type MongoPermissionsStorage } from "../src/storage/mongodb.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const MONGO_URL = process.env.MONGO_URL;
@@ -27,6 +28,10 @@ describe.skipIf(!MONGO_URL)("mongodb (live)", () => {
     timeout: 20_000,
   });
   runGrantContractTests("mongodb", makeStorage, { t: { describe, test, expect }, timeout: 20_000 });
+  runRelationshipContractTests("mongodb", makeStorage, {
+    t: { describe, test, expect },
+    timeout: 20_000,
+  });
 
   test("defaults to the xtandard_permissions db and permissions_kv collection", async () => {
     const s = createMongoStorage({ url: MONGO_URL });

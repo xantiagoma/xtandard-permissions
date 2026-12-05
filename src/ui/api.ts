@@ -16,6 +16,10 @@ import type {
   GrantBody,
   HistoryPage,
   PanelConfig,
+  RelationCheckResult,
+  Relationship,
+  RelationshipBody,
+  RelationshipPage,
   SubjectDetail,
   SubjectRecord,
   SubjectSummary,
@@ -110,6 +114,62 @@ export function listHistory(
 
 export function runCheck(body: CheckBody): Promise<CheckResult> {
   return req<CheckResult>("api/check", send("POST", body));
+}
+
+/* ─── Relationships (ReBAC) ─────────────────────────────────────────────────── */
+
+export function readRelationships(
+  params: {
+    object?: string;
+    relation?: string;
+    subject?: string;
+    limit?: number;
+    cursor?: string;
+  } = {},
+): Promise<RelationshipPage> {
+  return req<RelationshipPage>(`api/relationships${query(params)}`);
+}
+
+export function writeRelationship(
+  body: RelationshipBody,
+): Promise<{ relationship: Relationship; created: boolean }> {
+  return req<{ relationship: Relationship; created: boolean }>(
+    "api/relationships",
+    send("POST", body),
+  );
+}
+
+export function deleteRelationship(
+  body: RelationshipBody,
+): Promise<{ removed: boolean; relationship: Relationship | null }> {
+  return req<{ removed: boolean; relationship: Relationship | null }>(
+    "api/relationships",
+    send("DELETE", body),
+  );
+}
+
+export function checkRelation(body: {
+  subject: string;
+  relation: string;
+  object: string;
+}): Promise<RelationCheckResult> {
+  return req<RelationCheckResult>("api/relationships/check", send("POST", body));
+}
+
+export async function listObjects(params: {
+  subject: string;
+  relation: string;
+  type: string;
+}): Promise<string[]> {
+  return (await req<{ objects: string[] }>(`api/relationships/objects${query(params)}`)).objects;
+}
+
+export async function listRelationSubjects(params: {
+  object: string;
+  relation: string;
+  type?: string;
+}): Promise<string[]> {
+  return (await req<{ subjects: string[] }>(`api/relationships/subjects${query(params)}`)).subjects;
 }
 
 export type { SubjectRecord };
