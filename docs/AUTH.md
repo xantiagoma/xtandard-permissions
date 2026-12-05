@@ -1,0 +1,254 @@
+# Auth integration
+
+`@xtandard/permissions` does not authenticate anyone. It asks your auth library **who is calling**
+and **what role it gives them**, through a small contract (ADR 0006), and ships three
+implementations of it plus a better-auth plugin (ADR 0007).
+
+| You use                               | Import                                      | What you get                                        |
+| ------------------------------------- | ------------------------------------------- | --------------------------------------------------- |
+| better-auth                           | `@xtandard/permissions/better-auth`         | a server plugin: `/api/auth/permissions/*`          |
+| better-auth (client)                  | `@xtandard/permissions/better-auth/client`  | `authClient.permissions.*`, typed                   |
+| better-auth, for the panel / router   | `@xtandard/permissions/auth/better-auth`    | `betterAuthProvider(auth)`                          |
+| Auth.js, Clerk, Lucia, your own       | `@xtandard/permissions/auth/session`        | `sessionProvider({ getSession, map })`              |
+| a JWT (Bearer header or cookie)       | `@xtandard/permissions/auth/jwt`            | `jwtProvider({ secret \| jwks, … })` (peer: `jose`) |
+
+## The contract
+
+```ts
+interface PermissionsAuthProvider {
+  /** `null` = no session. Throwing = a server error (500), never "no session". */
+  getSubject(request: Request): Promise<SubjectIdentity | null> | SubjectIdentity | null;
+  /** May this subject grant, revoke, set roles? Default: its effective role is in `managerRoles`. */
+  canManage?(subject: PermissionsSubject, request: Request): boolean | Promise<boolean>;
+}
+
+interface SubjectIdentity {
+  id: string; // never empty
+  role?: string | readonly string[] | null; // raw: "admin", "admin,user", ["admin", "editor"]
+  name?: string;
+  email?: string;
+  attributes?: Record<string, unknown>; // visible to rules as user.attributes
+}
+```
+
+The **effective role** of a subject is, in order:
+
+1. the role stored with `perms.setRole()` (the admin panel), if any;
+2. the role the provider reports, parsed by the catalog: a comma list or an array is split, unknown
+   roles are ignored, several known roles → the most privileged one;
+3. the catalog's `defaultRole` when none is known.
+
+A request without a subject checks as the `guestRole` and gets a 401 on anything that needs a
+subject.
+
+Every bundled provider takes `mapRole`, which renames the library's roles before the catalog sees
+them — a map (`{ user: "member", "org:admin": "admin" }`; unmapped roles pass through) or a function
+(return `null` to drop a role) — and `canManage`, which overrides the manager check.
+
+### Using a provider with the panel and router
+
+`toKitAuth(provider, perms)` adapts a provider to the kit's `AuthProvider` + `AuthorizationProvider`,
+which `createFetchHandler`, the adapters and the panel take unchanged:
+
+```ts
+import { betterAuthProvider, toKitAuth } from "@xtandard/permissions/auth/better-auth";
+
+const { auth, authorization } = toKitAuth(betterAuthProvider(betterAuthInstance), perms);
+createFetchHandler({ permissions: perms, auth, authorization });
+```
+
+- The principal is `{ id, name, email, roles: [effectiveRole], metadata: { subject } }`.
+- Mutating panel actions (`grants:write`, `roles:write`) need `canManage`. Read actions (catalog,
+  subjects, grants, history, the check playground) need `canRead`, which defaults to `canManage`:
+  the panel lists every subject's grants. Pass `toKitAuth(provider, perms, { canRead })` to open the
+  read side wider.
+- The runtime routes (`/api/me`, `/api/me/check`) only need a subject.
+
+## better-auth
+
+### Server plugin
+
+```ts
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+import { permissions } from "@xtandard/permissions/better-auth";
+import { perms } from "./permissions"; // createPermissions({ catalog, storage })
+
+export const auth = betterAuth({
+  emailAndPassword: { enabled: true },
+  plugins: [
+    admin(), // optional: gives users a `role` ("user" by default, "admin", or "admin,user")
+    permissions({ engine: perms, mapRole: { user: "member" } }),
+  ],
+});
+```
+
+| Endpoint                     | Server API                         | Who may call                                     |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------ |
+| `GET /permissions/me`        | `auth.api.getPermissions`          | any session                                      |
+| `POST /permissions/check`    | `auth.api.checkPermission`         | any session; `subject` other than yours: manager |
+| `GET /permissions/list`      | `auth.api.listPermissionGrants`    | your own grants; anything else: manager          |
+| `POST /permissions/grant`    | `auth.api.grantPermission`         | manager                                          |
+| `POST /permissions/revoke`   | `auth.api.revokePermission`        | manager                                          |
+| `GET /permissions/history`   | `auth.api.listPermissionHistory`   | your own history; anything else: manager         |
+
+- `/permissions/me` returns `{ subject, canManage, snapshot }`. `snapshot` is what the React
+  provider hydrates from, so a server component can pass it down without a second request.
+- No session → `401 UNAUTHORIZED`. Not a manager → `403 PERMISSIONS_FORBIDDEN`. Unknown permission →
+  `400 PERMISSIONS_UNKNOWN_PERMISSION`. Read-only engine → `423 PERMISSIONS_READONLY`.
+- The actor of a grant or revoke is the caller's user id.
+- The plugin adds no tables. Grants live in the engine's storage, so it works with every better-auth
+  database adapter and never puts a foreign key on `user`.
+- Options: `canManage(subject, request)`, `mapRole`, and `mapSubject(session, request)` to build the
+  subject yourself (for example from an organization role: call `auth.api.getActiveMemberRole`
+  there).
+
+### Client plugin
+
+```ts
+import { createAuthClient } from "better-auth/react";
+import { permissionsClient } from "@xtandard/permissions/better-auth/client";
+import type { perms } from "./server/permissions";
+
+export const authClient = createAuthClient({ plugins: [permissionsClient<typeof perms>()] });
+
+const { data } = await authClient.permissions.check({ path: "post.publish" });
+await authClient.permissions.grant({ subject: userId, permission: "post:moderate" });
+const { data: mine } = await authClient.permissions.list({ query: { subject: myId } });
+```
+
+`permissionsClient<typeof perms>()` carries your catalog's role and permission types into the
+responses. It imports nothing from the server at runtime.
+
+### Provider (panel and router)
+
+`betterAuthProvider(auth, { mapRole?, canManage?, roleSource?, attributes? })` reads
+`auth.api.getSession({ headers })`:
+
+- `roleSource: "user"` (default): the admin plugin's `user.role`.
+- `roleSource: "organization"`: the caller's member role in `session.activeOrganizationId` (needs the
+  organization plugin; without an active organization the role is `defaultRole`). The subject is
+  still the user; `activeOrganizationId` is in `attributes`.
+
+## Auth.js
+
+Auth.js has no role until your callbacks add one:
+
+```ts
+// auth.ts
+export const { auth, handlers } = NextAuth({
+  callbacks: {
+    jwt({ token, user }) {
+      if (user) token.role = user.role;
+      return token;
+    },
+    session({ session, token }) {
+      session.user.id = token.sub!;
+      session.user.role = token.role;
+      return session;
+    },
+  },
+});
+```
+
+Next.js (`auth()` reads the request itself):
+
+```ts
+import { sessionProvider } from "@xtandard/permissions/auth/session";
+import { auth } from "@/auth";
+
+export const provider = sessionProvider({
+  getSession: () => auth(),
+  map: (s) =>
+    s.user?.id ? { id: s.user.id, role: s.user.role, name: s.user.name, email: s.user.email } : null,
+});
+```
+
+Any other framework (`@auth/core`; this is what `@auth/express`'s `getSession` does):
+
+```ts
+import { Auth } from "@auth/core";
+
+export const provider = sessionProvider({
+  getSession: async (request) => {
+    const url = new URL("/auth/session", request.url); // your Auth.js basePath
+    const response = await Auth(new Request(url, { headers: request.headers }), authConfig);
+    const data = await response.json();
+    return data && Object.keys(data).length ? data : null;
+  },
+  map: (s) => (s.user?.id ? { id: s.user.id, role: s.user.role } : null),
+});
+```
+
+## Clerk
+
+```ts
+import { createClerkClient } from "@clerk/backend";
+
+const clerk = createClerkClient({ secretKey, publishableKey });
+
+export const provider = sessionProvider({
+  getSession: async (request) => {
+    const state = await clerk.authenticateRequest(request, { authorizedParties: [origin] });
+    return state.isAuthenticated ? state.toAuth() : null;
+  },
+  // orgRole is "org:admin" / "org:member"; an app role usually comes from publicMetadata through a
+  // session-token claim (Dashboard → Sessions → customize: { "metadata": "{{user.public_metadata}}" }).
+  map: (a) => ({ id: a.userId, role: a.orgRole ?? a.sessionClaims?.metadata?.role }),
+  mapRole: { "org:admin": "admin", "org:member": "member" },
+});
+```
+
+Keep the role claim small: Clerk's session cookie leaves room for about 1.2 KB of custom claims.
+
+## Lucia-style session tables
+
+```ts
+export const provider = sessionProvider({
+  getSession: (request) => {
+    const token = parseCookies(request.headers.get("cookie"))["session"];
+    return token ? validateSessionToken(token) : null; // → { session, user } | null
+  },
+  map: ({ user }) => ({ id: user.id, role: user.role, email: user.email }),
+});
+```
+
+## JWT
+
+```ts
+import { jwtProvider } from "@xtandard/permissions/auth/jwt";
+
+// Your own HS256 tokens, from the Authorization header or the `token` cookie:
+jwtProvider({ secret: process.env.JWT_SECRET!, issuer: "my-app", cookie: "token" });
+
+// An identity provider's tokens, verified against its key set:
+jwtProvider({
+  jwks: "https://idp.example.com/.well-known/jwks.json",
+  issuer: "https://idp.example.com/",
+  audience: "my-api",
+  roleClaim: "https://my-app.example.com/roles",
+});
+```
+
+- Needs the optional peer `jose` (loaded on first use; a clear error names it if it is missing).
+- `secret` accepts `HS256` only unless you pass `algorithms`. `jwks` is a URL (fetched and cached by
+  `jose`) or an inline `{ keys: [...] }`.
+- The default mapping: `sub` → id, `role` (or `roles`, or `roleClaim`) → role, `name`, `email`. Pass
+  `map(claims, request)` to read anything else; return `null` to treat a valid token as anonymous.
+- An invalid, expired or wrongly-signed token is **no session** (401 / guest), never a 500. A JWKS
+  endpoint that times out is a 500: it says nothing about the caller.
+
+## Writing your own provider
+
+```ts
+const provider: PermissionsAuthProvider = {
+  async getSubject(request) {
+    const user = await myAuth.userFromRequest(request);
+    return user ? { id: user.id, role: user.roles, email: user.email } : null;
+  },
+  canManage: (subject) => subject.role === "admin" || subject.attributes?.["staff"] === true,
+};
+```
+
+Return `null` for "no session". Throw only for real failures. Never return an empty id: `toKitAuth`
+treats it as a bug (`NoSubjectError`).
