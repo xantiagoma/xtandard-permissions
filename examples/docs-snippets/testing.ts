@@ -19,3 +19,11 @@ test("a temporary refund grant expires", async () => {
   expect(await perms.can("user_1", "billing.refund")).toBe(false);
   expect(events.map((e) => e.type)).toEqual(["grant.created"]);
 });
+
+// TESTING "Testing rules without storage".
+declare const post: import("./permissions.ts").Post;
+const ability = permissions.authorization.createAbility(
+  { id: "user_1", role: "member" },
+  { permissions: ["post:moderate"] },
+);
+ability.can("post.publish", post);

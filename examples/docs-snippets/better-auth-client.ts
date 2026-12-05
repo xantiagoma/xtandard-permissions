@@ -10,3 +10,7 @@ data?.allowed;
 await authClient.permissions.grant({ subject: "user_1", permission: "post:moderate" });
 const { data: mine } = await authClient.permissions.list({ query: { subject: "user_1" } });
 void mine;
+
+// REACT "Snapshots": the caller's snapshot from the client.
+const { data: me } = await authClient.permissions.me();
+me?.snapshot.permissions;

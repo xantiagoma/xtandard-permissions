@@ -2,7 +2,9 @@
 
 `@xtandard/permissions` does not authenticate anyone. It asks your auth library **who is calling**
 and **what role it gives them**, through a small contract (ADR 0006), and ships three
-implementations of it plus a better-auth plugin (ADR 0007).
+implementations of it plus a better-auth plugin (ADR 0007). The better-auth, session, JWT and
+custom-provider samples on this page compile: they live in
+[`examples/docs-snippets/`](../examples/docs-snippets/).
 
 | You use                             | Import                                     | What you get                                        |
 | ----------------------------------- | ------------------------------------------ | --------------------------------------------------- |
@@ -47,6 +49,9 @@ them — a map (`{ user: "member", "org:admin": "admin" }`; unmapped roles pass 
 
 ### Using a provider with the panel and router
 
+> The admin panel and the HTTP router land with the server (phase 2a; see
+> [HTTP_API.md](./HTTP_API.md)). `toKitAuth` ships now.
+
 `toKitAuth(provider, perms)` adapts a provider to the kit's `AuthProvider` + `AuthorizationProvider`,
 which `createFetchHandler`, the adapters and the panel take unchanged:
 
@@ -63,6 +68,8 @@ createFetchHandler({ permissions: perms, auth, authorization });
   the panel lists every subject's grants. Pass `toKitAuth(provider, perms, { canRead })` to open the
   read side wider.
 - The runtime routes (`/api/me`, `/api/me/check`) only need a subject.
+- `kit.subject(request)` resolves the caller with its effective role, and `kit.canManage(subject,
+request)` gives the manage decision, for your own routes.
 
 ## better-auth
 
@@ -254,3 +261,7 @@ const provider: PermissionsAuthProvider = {
 
 Return `null` for "no session". Throw only for real failures. Never return an empty id: `toKitAuth`
 treats it as a bug (`NoSubjectError`).
+
+The helpers the bundled providers use are exported from the root and every `auth/*` subpath:
+`splitRoles(raw)` (a comma list or an array → trimmed roles) and `normalizeRoles(raw, mapRole)`
+(split, then rename through a `RoleMapper`; `null` when nothing is left).
