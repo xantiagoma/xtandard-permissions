@@ -160,6 +160,13 @@ export interface PermissionsCatalog<
   effectiveRole(raw: string | readonly string[] | null | undefined): R;
 }
 
+/**
+ * The permission type of a catalog: the `assignable` union, or `string` for a roles-only catalog
+ * (`assignable: []` infers `never`, which no generic `AnyPermissionsCatalog` slot accepts because
+ * rules are contravariant in it). Every permission is still rejected at runtime there.
+ */
+export type PermissionUnion<P extends string> = [P] extends [never] ? string : P;
+
 /** Any catalog (for generic constraints). */
 // oxlint-disable-next-line typescript/no-explicit-any -- variance: rules are contravariant in the role type.
 export type AnyPermissionsCatalog = PermissionsCatalog<any, any, any, any>;
@@ -259,15 +266,15 @@ function buildCatalog<D extends Definition, R extends string, P extends string, 
 export function definePermissions<D extends Definition, X = undefined>() {
   return <const R extends string, const P extends string>(
     config: PermissionsConfig<D, R, P, X>,
-  ): PermissionsCatalog<D, R, P, X> => {
+  ): PermissionsCatalog<D, R, PermissionUnion<P>, X> => {
     const { managerRoles, labels, directGrants, ...authorizationConfig } = config;
-    const authorization = defineAuthorization<D, PermissionsSubject, X>()<R, P>({
+    const authorization = defineAuthorization<D, PermissionsSubject, X>()<R, PermissionUnion<P>>({
       ...authorizationConfig,
-      getRole: (subject) => subject.role,
-    } as AuthorizationConfig<D, R, P, PermissionsSubject, X>);
+      getRole: (subject: PermissionsSubject) => subject.role,
+    } as unknown as AuthorizationConfig<D, R, PermissionUnion<P>, PermissionsSubject, X>);
     return buildCatalog(authorization, {
       ...(managerRoles ? { managerRoles } : {}),
-      ...(labels ? { labels } : {}),
+      ...(labels ? { labels: labels as CatalogMeta<R, PermissionUnion<P>>["labels"] } : {}),
       ...(directGrants !== undefined ? { directGrants } : {}),
     });
   };

@@ -35,6 +35,7 @@
 export { definePermissions, fromAuthorization } from "./catalog.ts";
 export type {
   AnyPermissionsCatalog,
+  PermissionUnion,
   CatalogMeta,
   CtxOf,
   DefinitionOf,
