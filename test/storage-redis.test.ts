@@ -13,6 +13,7 @@ import {
 } from "../src/storage/redis.ts";
 import { isCompareAndSwap, isWatchable } from "../src/storage/contract.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const REDIS_URL = process.env.REDIS_URL;
@@ -36,7 +37,17 @@ describe("redis storage (fakeRedis)", () => {
     () => createRedisStorage({ client: asRedisClient(fakeRedis()), prefix: "ns" }),
     { t },
   );
+  runRelationshipContractTests(
+    "redis (fake)",
+    () => createRedisStorage({ client: asRedisClient(fakeRedis()), prefix: "ns" }),
+    { t },
+  );
   runGrantContractTests(
+    "redis-json (fake)",
+    () => createRedisJSONStorage({ client: asRedisClient(fakeRedis()), prefix: "ns" }),
+    { t },
+  );
+  runRelationshipContractTests(
     "redis-json (fake)",
     () => createRedisJSONStorage({ client: asRedisClient(fakeRedis()), prefix: "ns" }),
     { t },
@@ -82,6 +93,7 @@ describe.skipIf(!REDIS_URL)("redis storage (live)", () => {
     timeout: 20_000,
   });
   runGrantContractTests("redis (live)", make(createRedisStorage), { t, timeout: 20_000 });
+  runRelationshipContractTests("redis (live)", make(createRedisStorage), { t, timeout: 20_000 });
   describe.skipIf(!process.env.REDIS_JSON_URL && process.env.REDIS_JSON !== "1")(
     "RedisJSON",
     () => {

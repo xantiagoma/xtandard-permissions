@@ -2,6 +2,7 @@ import { describe, expect, it, test } from "vitest";
 import { createMemoryStorage } from "../src/storage/memory.ts";
 import { isCompareAndSwap, isWatchable } from "../src/storage/contract.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 runStorageContractTests("memory", () => createMemoryStorage(), {
@@ -10,6 +11,9 @@ runStorageContractTests("memory", () => createMemoryStorage(), {
 });
 
 runGrantContractTests("memory", () => createMemoryStorage(), { t: { describe, test, expect } });
+runRelationshipContractTests("memory", () => createMemoryStorage(), {
+  t: { describe, test, expect },
+});
 
 describe("memory storage (permissions entry)", () => {
   it("is watchable and compare-and-swap capable, and takes seed data", async () => {

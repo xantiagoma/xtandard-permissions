@@ -6,6 +6,7 @@ import { createClient } from "@libsql/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { createLibsqlStorage, type LibsqlPermissionsStorage } from "../src/storage/libsql.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const open: LibsqlPermissionsStorage[] = [];
@@ -25,6 +26,7 @@ runStorageContractTests("libsql (:memory:)", make, {
 });
 
 runGrantContractTests("libsql (:memory:)", make, { t: { describe, test, expect } });
+runRelationshipContractTests("libsql (:memory:)", make, { t: { describe, test, expect } });
 
 describe("libsql storage specifics", () => {
   test("defaults to the xtandard_permissions_kv table", async () => {

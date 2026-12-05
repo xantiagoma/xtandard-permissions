@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, test } from "vitest";
 import { isCompareAndSwap, isWatchable } from "../src/storage/contract.ts";
 import { clearFileStorage, createFileStorage } from "../src/storage/file.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const roots: string[] = [];
@@ -25,6 +26,9 @@ runStorageContractTests("file", () => createFileStorage({ dir: freshDir() }), {
 });
 
 runGrantContractTests("file", () => createFileStorage({ dir: freshDir() }), {
+  t: { describe, test, expect },
+});
+runRelationshipContractTests("file", () => createFileStorage({ dir: freshDir() }), {
   t: { describe, test, expect },
 });
 

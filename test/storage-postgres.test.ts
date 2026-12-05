@@ -8,6 +8,7 @@ import {
 import { isCompareAndSwap } from "../src/storage/contract.ts";
 import { pglite, uniqueTable } from "./pglite.ts";
 import { runGrantContractTests } from "./grant-contract.ts";
+import { runRelationshipContractTests } from "./relationship-contract.ts";
 import { runStorageContractTests } from "./storage-contract.ts";
 
 const CAPABILITIES = {
@@ -27,6 +28,11 @@ runStorageContractTests(
 );
 
 runGrantContractTests(
+  "postgres (pglite)",
+  async () => createPostgresStorage({ client: pglite(), table: uniqueTable("kv") }),
+  { t: { describe, test, expect } },
+);
+runRelationshipContractTests(
   "postgres (pglite)",
   async () => createPostgresStorage({ client: pglite(), table: uniqueTable("kv") }),
   { t: { describe, test, expect } },
@@ -84,6 +90,18 @@ describe.skipIf(!process.env.POSTGRES_URL)("createPostgresStorage (live)", () =>
     CAPABILITIES,
   );
   runGrantContractTests(
+    "postgres (live)",
+    () => {
+      const s = createPostgresStorage({
+        connectionString: process.env.POSTGRES_URL,
+        table: `xtandard_permissions_test_${run}_${n++}`,
+      });
+      opened.push(s);
+      return s;
+    },
+    { t: { describe, test, expect }, timeout: 30_000 },
+  );
+  runRelationshipContractTests(
     "postgres (live)",
     () => {
       const s = createPostgresStorage({
