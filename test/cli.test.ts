@@ -53,6 +53,12 @@ describe("cli basics", () => {
     expect(err).toContain("Unknown command: nope");
   });
 
+  test("serve rejects an unknown --role-source before listening", async () => {
+    expect(await cli("serve", "--role-source", "provider")).toBe(1);
+    expect(err).toContain('--role-source must be "stored" or "external"');
+    expect(out + err).not.toContain("Listening");
+  });
+
   test("a catalog is required and must export one", async () => {
     expect(await run(["catalog"])).toBe(1);
     expect(err).toContain("Missing --catalog");

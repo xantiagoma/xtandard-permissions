@@ -570,7 +570,7 @@ async function serve(input: {
   flags: Record<string, string | boolean>;
 }): Promise<number> {
   const portFlag = str(input.flags.port);
-  const roleSource = str(input.flags["role-source"]) ?? env("PERMISSIONS_ROLE_SOURCE") ?? "stored";
+  const roleSource = str(input.flags["role-source"]) || env("PERMISSIONS_ROLE_SOURCE") || "stored";
   if (roleSource !== "stored" && roleSource !== "external") {
     throw new UsageError(`--role-source must be "stored" or "external", got "${roleSource}"`);
   }
