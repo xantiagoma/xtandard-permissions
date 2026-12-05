@@ -1,0 +1,285 @@
+{
+  "name": "@xtandard/permissions",
+  "version": "0.0.0",
+  "description": "Embeddable permissions service as a library: a typed catalog of roles and assignable permissions in code, per-subject grants in any storage, synchronous checks, an admin panel, React hooks and auth-library integrations.",
+  "keywords": [
+    "abac",
+    "access-control",
+    "authorization",
+    "better-auth",
+    "permissions",
+    "permix",
+    "rbac",
+    "roles",
+    "self-hosted",
+    "typescript",
+    "xtandard"
+  ],
+  "homepage": "https://github.com/xantiagoma/xtandard-permissions#readme",
+  "bugs": {
+    "url": "https://github.com/xantiagoma/xtandard-permissions/issues"
+  },
+  "license": "MIT",
+  "author": "Santiago Montoya <xantiagoma@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xantiagoma/xtandard-permissions.git"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.cjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.mts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./catalog": {
+      "import": {
+        "types": "./dist/catalog.d.mts",
+        "default": "./dist/catalog.mjs"
+      },
+      "require": {
+        "types": "./dist/catalog.d.cts",
+        "default": "./dist/catalog.cjs"
+      }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
+      },
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      }
+    },
+    "./hooks/log": {
+      "import": {
+        "types": "./dist/entry-hooks-log.d.mts",
+        "default": "./dist/entry-hooks-log.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-hooks-log.d.cts",
+        "default": "./dist/entry-hooks-log.cjs"
+      }
+    },
+    "./storage/memory": {
+      "import": {
+        "types": "./dist/entry-storage-memory.d.mts",
+        "default": "./dist/entry-storage-memory.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-memory.d.cts",
+        "default": "./dist/entry-storage-memory.cjs"
+      }
+    },
+    "./storage/file": {
+      "import": {
+        "types": "./dist/entry-storage-file.d.mts",
+        "default": "./dist/entry-storage-file.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-file.d.cts",
+        "default": "./dist/entry-storage-file.cjs"
+      }
+    },
+    "./storage/redis": {
+      "import": {
+        "types": "./dist/entry-storage-redis.d.mts",
+        "default": "./dist/entry-storage-redis.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-redis.d.cts",
+        "default": "./dist/entry-storage-redis.cjs"
+      }
+    },
+    "./storage/postgres": {
+      "import": {
+        "types": "./dist/entry-storage-postgres.d.mts",
+        "default": "./dist/entry-storage-postgres.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-postgres.d.cts",
+        "default": "./dist/entry-storage-postgres.cjs"
+      }
+    },
+    "./storage/drizzle": {
+      "import": {
+        "types": "./dist/entry-storage-drizzle.d.mts",
+        "default": "./dist/entry-storage-drizzle.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-drizzle.d.cts",
+        "default": "./dist/entry-storage-drizzle.cjs"
+      }
+    },
+    "./storage/mongodb": {
+      "import": {
+        "types": "./dist/entry-storage-mongodb.d.mts",
+        "default": "./dist/entry-storage-mongodb.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-mongodb.d.cts",
+        "default": "./dist/entry-storage-mongodb.cjs"
+      }
+    },
+    "./storage/sqlite": {
+      "import": {
+        "types": "./dist/entry-storage-sqlite.d.mts",
+        "default": "./dist/entry-storage-sqlite.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-sqlite.d.cts",
+        "default": "./dist/entry-storage-sqlite.cjs"
+      }
+    },
+    "./storage/libsql": {
+      "import": {
+        "types": "./dist/entry-storage-libsql.d.mts",
+        "default": "./dist/entry-storage-libsql.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-libsql.d.cts",
+        "default": "./dist/entry-storage-libsql.cjs"
+      }
+    },
+    "./storage/unstorage": {
+      "import": {
+        "types": "./dist/entry-storage-unstorage.d.mts",
+        "default": "./dist/entry-storage-unstorage.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-unstorage.d.cts",
+        "default": "./dist/entry-storage-unstorage.cjs"
+      }
+    },
+    "./storage/cloudflare-kv": {
+      "import": {
+        "types": "./dist/entry-storage-cloudflare-kv.d.mts",
+        "default": "./dist/entry-storage-cloudflare-kv.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-storage-cloudflare-kv.d.cts",
+        "default": "./dist/entry-storage-cloudflare-kv.cjs"
+      }
+    },
+    "./drizzle/pg": {
+      "import": {
+        "types": "./dist/entry-drizzle-pg.d.mts",
+        "default": "./dist/entry-drizzle-pg.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-drizzle-pg.d.cts",
+        "default": "./dist/entry-drizzle-pg.cjs"
+      }
+    },
+    "./drizzle/mysql": {
+      "import": {
+        "types": "./dist/entry-drizzle-mysql.d.mts",
+        "default": "./dist/entry-drizzle-mysql.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-drizzle-mysql.d.cts",
+        "default": "./dist/entry-drizzle-mysql.cjs"
+      }
+    },
+    "./drizzle/sqlite": {
+      "import": {
+        "types": "./dist/entry-drizzle-sqlite.d.mts",
+        "default": "./dist/entry-drizzle-sqlite.mjs"
+      },
+      "require": {
+        "types": "./dist/entry-drizzle-sqlite.d.cts",
+        "default": "./dist/entry-drizzle-sqlite.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun run build:lib",
+    "build:lib": "vp pack",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage",
+    "test:bun": "bun test ./test/*.bun.test.ts",
+    "lint": "vp lint",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "typecheck": "tsc --noEmit",
+    "check": "vp lint && vp fmt --check && bun run typecheck",
+    "prepare": "husky || true",
+    "release": "changelogen --release --push"
+  },
+  "dependencies": {
+    "@xtandard/kit": "^0.1.1",
+    "@xtandard/lib": "file:/Users/santi/Projects/xtandard-permissions-lib",
+    "valibot": "^1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.0",
+    "@libsql/client": "0.15.15",
+    "@types/bun": "^1.1.14",
+    "@types/pg": "^8.11.0",
+    "@vitest/coverage-v8": "^4.1.6",
+    "changelogen": "^0.6.2",
+    "drizzle-orm": "^0.45.2",
+    "husky": "^9.1.7",
+    "mongodb": "^6.10.0",
+    "mysql2": "^3.24.6",
+    "permix": "^4.4.0",
+    "pg": "^8.13.0",
+    "redis": "^5.0.0",
+    "typescript": "^5.7.0",
+    "unstorage": "^1.13.0",
+    "vite": "^6.0.0",
+    "vite-plus": "^0.1.22"
+  },
+  "peerDependencies": {
+    "@libsql/client": "0.15.15",
+    "drizzle-orm": ">=0.44.0 || >=1.0.0-0",
+    "mongodb": "^5.0.0 || ^6.0.0",
+    "permix": "^4.4.0",
+    "pg": "^8.0.0",
+    "redis": "^4.0.0 || ^5.0.0",
+    "unstorage": "^1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@libsql/client": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "mongodb": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    },
+    "redis": {
+      "optional": true
+    },
+    "unstorage": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
