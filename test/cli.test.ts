@@ -177,3 +177,81 @@ describe("cli commands", () => {
     expect(json<unknown[]>()).toHaveLength(1);
   });
 });
+
+describe("cli rel", () => {
+  const rel = (...argv: string[]) => run(["rel", ...argv, "--catalog", "test/rebac-catalog.ts"]);
+
+  test("write / list / check / objects / subjects / delete / repair", async () => {
+    expect(
+      await rel("write", "--object", "group:eng", "--relation", "member", "--subject", "user:ana"),
+    ).toBe(0);
+    expect(json().created).toBe(true);
+    reset();
+    expect(
+      await rel(
+        "write",
+        "--object",
+        "doc:1",
+        "--relation",
+        "editor",
+        "--subject",
+        "group:eng#member",
+        "--reason",
+        "team",
+      ),
+    ).toBe(0);
+    expect(json().relationship).toMatchObject({ createdBy: "cli", reason: "team" });
+    reset();
+    expect(await rel("list", "--object", "doc:1")).toBe(0);
+    expect(out).toContain('doc:1#editor  group:eng#member  (by cli, "team")');
+    reset();
+    expect(
+      await rel("check", "--subject", "user:ana", "--relation", "viewer", "--object", "doc:1"),
+    ).toBe(0);
+    expect(json().path.at(-1)).toBe("user:ana");
+    reset();
+    expect(
+      await rel("check", "--subject", "user:bob", "--relation", "viewer", "--object", "doc:1"),
+    ).toBe(2);
+    reset();
+    expect(
+      await rel("objects", "--subject", "user:ana", "--relation", "viewer", "--type", "doc"),
+    ).toBe(0);
+    expect(out).toBe("doc:1\n");
+    reset();
+    expect(await rel("subjects", "--object", "doc:1", "--relation", "editor", "--json")).toBe(0);
+    expect(json()).toEqual({ subjects: ["user:ana"] });
+    reset();
+    expect(await rel("repair")).toBe(0);
+    expect(json()).toEqual({ scanned: 2, restored: 0, removed: 0 });
+    reset();
+    expect(
+      await rel(
+        "delete",
+        "--object",
+        "doc:1",
+        "--relation",
+        "editor",
+        "--subject",
+        "group:eng#member",
+      ),
+    ).toBe(0);
+    expect(json().removed).toBe(true);
+    reset();
+    expect(await run(["history", "--catalog", "test/rebac-catalog.ts"])).toBe(0);
+    expect(out).toContain("unrelate doc:1#editor");
+  });
+
+  test("usage errors and schema errors", async () => {
+    expect(await rel("nope")).toBe(1);
+    expect(err).toContain("Unknown: rel nope");
+    reset();
+    expect(await rel("write", "--object", "doc:1")).toBe(1);
+    expect(err).toContain("Missing --relation, --subject");
+    reset();
+    expect(
+      await rel("write", "--object", "doc:1", "--relation", "viewer", "--subject", "folder:x"),
+    ).toBe(1);
+    expect(err).toContain("doesn't allow");
+  });
+});
