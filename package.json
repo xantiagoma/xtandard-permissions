@@ -448,6 +448,7 @@
     "format": "vp fmt",
     "format:check": "vp fmt --check",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.elysia2.json && tsc -p examples/docs-snippets",
+    "typecheck:examples": "tsc -p examples/tsconfig.json && tsc -p examples/elysia2/tsconfig.json",
     "check": "vp lint && vp fmt --check && bun run typecheck",
     "docs:dev": "cd site && bun install && bun run dev",
     "docs:build": "cd site && bun install && bun run build",
@@ -455,7 +456,19 @@
     "prepare": "husky || true",
     "release": "changelogen --release --push",
     "demo": "bun scripts/demo.ts",
-    "screenshots": "bun scripts/screenshots.ts"
+    "screenshots": "bun scripts/screenshots.ts",
+    "examples:hono": "bun scripts/example.ts hono",
+    "examples:elysia": "bun scripts/example.ts elysia",
+    "examples:elysia2": "bun scripts/example.ts elysia2",
+    "examples:express": "bun scripts/example.ts express",
+    "examples:bun": "bun scripts/example.ts bun",
+    "examples:next": "bun scripts/example.ts next",
+    "examples:better-auth": "bun scripts/example.ts better-auth",
+    "examples:react-app": "bun scripts/example.ts react-app",
+    "examples:jwt": "bun scripts/example.ts jwt",
+    "examples:storage-drivers": "bun scripts/example.ts storage-drivers",
+    "examples:ecosystem": "bun scripts/example.ts ecosystem",
+    "examples:demos": "bun scripts/example.ts all --demo"
   },
   "dependencies": {
     "@xtandard/kit": "^0.1.1",
