@@ -19,3 +19,6 @@
   uses `explainAsync` so `asyncRule()` works server-side (PR #2).
 - Auth merged (PR #3): contract + toKitAuth, better-auth/session/jwt providers, better-auth server +
   client plugin, e2e against a real betterAuth(). Workers now: perm-server, perm-ui.
+- 21:30 Mac crash. Resumed as t10h; worktrees intact. PR #4 merged: `@xtandard/lib` ^0.8.0 from npm +
+  `ci.yml` (kit reusable, Bun 1.4.4 because bun.lock is v2). GitHub CI green incl. live DBs.
+  Resumed perm-server / perm-ui / perm-docs with their sessions.
