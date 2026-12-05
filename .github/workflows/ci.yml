@@ -16,3 +16,5 @@ jobs:
     uses: xantiagoma/xtandard-kit/.github/workflows/ci.yml@v0.1
     with:
       db-name: permissions
+      # bun.lock is written by Bun 1.4 (lockfile v2 format the 1.3 default can't read).
+      bun-version: "1.4.4"
