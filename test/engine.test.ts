@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { definePermissions } from "../src/catalog.ts";
 import { createPermissions } from "../src/engine.ts";
-import { asyncRule, AsyncRuleError } from "../src/policy.ts";
+import { asyncRule } from "../src/policy.ts";
 import {
   AsyncRuleError,
   NoSubjectError,
