@@ -4,7 +4,7 @@
  * them for the real engines:
  *
  * - `createEntitlements(...)` from `@xtandard/entitlements` (`check(customer, feature)`);
- * - `createAudit(...)` from `@xtandard/audit` (`record(input)`);
+ * - `createAuditCore(...)` from `@xtandard/audit` (`record(input)`);
  * - `createWebhooksCore(...)` from `@xtandard/webhooks` (`upsertEventType`, `publish`).
  */
 import type { AuditRecordInputLike, AuditRecorderLike } from "@xtandard/permissions/bridges/audit";

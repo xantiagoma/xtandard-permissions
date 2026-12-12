@@ -24,5 +24,14 @@ export const EVENT_NAMES: Readonly<Record<AfterEventType, PermissionsEventName>>
   "relationship.deleted": "relationship_deleted",
 };
 
+/** One sentence per bridged event: the webhooks event-type and audit action descriptions. */
+export const EVENT_DESCRIPTIONS: Readonly<Record<PermissionsEventName, string>> = {
+  granted: "A permission was granted to a subject.",
+  revoked: "A permission was revoked from a subject.",
+  role_changed: "A subject's stored role was set, changed or cleared.",
+  relationship_written: "A relationship (ReBAC tuple) was written.",
+  relationship_deleted: "A relationship (ReBAC tuple) was deleted.",
+};
+
 /** A JSON-safe copy (drops `undefined` fields). */
 export const toJson = <T>(value: unknown): T => JSON.parse(JSON.stringify(value)) as T;

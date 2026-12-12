@@ -36,6 +36,7 @@ hasPermission(permissions, "report:export")`):
 bun run examples:ecosystem --demo   # from the repo root; exits 0
 ```
 
-With the real packages: `createEntitlements(…)` for `ent`, `createAudit(…)` for `audit`,
+With the real packages: `createEntitlements(…)` for `ent`, `createAuditCore(…)` for `audit`,
 `createWebhooksCore(…)` for `webhooks` — the shapes in [`src/fakes.ts`](./src/fakes.ts) are the parts
-used.
+used. A strict audit log needs the bridge's actions in its catalog:
+`defineActions({ ...myActions, ...PERMISSIONS_AUDIT_ACTIONS })`.

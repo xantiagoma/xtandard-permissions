@@ -29,7 +29,7 @@
  */
 
 import type { AfterEvent, AfterEventType, PermissionsHooks } from "../hooks/contract.ts";
-import { EVENT_NAMES, toJson, type PermissionsEventName } from "./events.ts";
+import { EVENT_DESCRIPTIONS, EVENT_NAMES, toJson, type PermissionsEventName } from "./events.ts";
 
 /** A JSON value (structural subset of `@xtandard/webhooks`'s payload). */
 export type WebhooksJsonValue =
@@ -58,17 +58,9 @@ export const PERMISSIONS_EVENT_TYPES: ReadonlyArray<{
   name: string;
   description: string;
   groupName: string;
-}> = (
-  [
-    ["granted", "A permission was granted to a subject."],
-    ["revoked", "A permission was revoked from a subject."],
-    ["role_changed", "A subject's stored role was set, changed or cleared."],
-    ["relationship_written", "A relationship (ReBAC tuple) was written."],
-    ["relationship_deleted", "A relationship (ReBAC tuple) was deleted."],
-  ] satisfies [PermissionsEventName, string][]
-).map(([name, description]) => ({
+}> = (Object.keys(EVENT_DESCRIPTIONS) as PermissionsEventName[]).map((name) => ({
   name: `permissions.${name}`,
-  description,
+  description: EVENT_DESCRIPTIONS[name],
   groupName: "Permissions",
 }));
 

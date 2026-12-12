@@ -1,6 +1,10 @@
 // ECOSYSTEM: the audit and webhooks bridges.
 import { createPermissions } from "@xtandard/permissions";
-import { auditHooks, type AuditRecorderLike } from "@xtandard/permissions/bridges/audit";
+import {
+  auditHooks,
+  PERMISSIONS_AUDIT_ACTIONS,
+  type AuditRecorderLike,
+} from "@xtandard/permissions/bridges/audit";
 import {
   PERMISSIONS_EVENT_TYPES,
   webhooksHooks,
@@ -9,8 +13,17 @@ import {
 import { createMemoryStorage } from "@xtandard/permissions/storage/memory";
 import { permissions } from "./permissions.ts";
 
-// `createAudit(...)` from @xtandard/audit and `createWebhooksCore(...)` from @xtandard/webhooks.
-declare const audit: AuditRecorderLike;
+// `createAuditCore(...)` / `defineActions(...)` from @xtandard/audit and `createWebhooksCore(...)`
+// from @xtandard/webhooks.
+declare function defineActions<const T extends Record<string, object>>(actions: T): T;
+declare function createAuditCore(options: { actions: object }): AuditRecorderLike;
+
+// A strict audit log knows the bridge's actions next to the app's own.
+const actions = defineActions({
+  "invoice.paid": { targets: ["invoice"] },
+  ...PERMISSIONS_AUDIT_ACTIONS,
+});
+const audit = createAuditCore({ actions });
 declare const webhooks: WebhooksPublisherLike & {
   upsertEventType(input: {
     name: string;
@@ -26,7 +39,7 @@ export const perms = createPermissions({
   catalog: permissions,
   storage: createMemoryStorage(),
   hooks: [
-    auditHooks(audit, { tenant: "acme" }),
+    auditHooks(audit, { tenant: "acme", actor: { id: "system", type: "system" } }),
     webhooksHooks(webhooks, { application: "my-app" }),
   ],
 });
