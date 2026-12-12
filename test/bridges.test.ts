@@ -1,5 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
-import { auditHooks, type AuditRecordInputLike } from "../src/bridges/audit.ts";
+import {
+  auditHooks,
+  PERMISSIONS_AUDIT_ACTIONS,
+  permissionsAuditActions,
+  type AuditRecordInputLike,
+} from "../src/bridges/audit.ts";
 import {
   PERMISSIONS_EVENT_TYPES,
   webhooksHooks,
@@ -307,5 +312,54 @@ describe("relationship events", () => {
       actor: "admin_1",
     });
     expect(published[1]!.idempotencyKey).toMatch(/^[a-zA-Z0-9._-]+$/);
+  });
+});
+
+describe("PERMISSIONS_AUDIT_ACTIONS", () => {
+  const tuple = { object: "doc:1", relation: "viewer", subject: "user:ana" };
+
+  /** Every hook event type, recorded by one bridge (grants and roles, then relationships). */
+  async function recordAll(prefix?: string) {
+    const recorded: AuditRecordInputLike[] = [];
+    const audit = { record: async (input: AuditRecordInputLike) => void recorded.push(input) };
+    const hooks = auditHooks(audit, prefix ? { actionPrefix: prefix } : {});
+    await script(createTestPermissions({ catalog, now: START, hooks }).perms);
+    const { perms } = createTestPermissions({ catalog: rebacCatalog, now: START, hooks });
+    await perms.writeRelationship({ ...tuple, actor });
+    await perms.deleteRelationship({ ...tuple, actor });
+    return recorded;
+  }
+
+  test("lists exactly the actions the bridge records, with the targets it sends", async () => {
+    const recorded = await recordAll();
+    expect(new Set(recorded.map((r) => r.action))).toEqual(
+      new Set(Object.keys(PERMISSIONS_AUDIT_ACTIONS)),
+    );
+    for (const r of recorded) {
+      const spec = PERMISSIONS_AUDIT_ACTIONS[r.action as keyof typeof PERMISSIONS_AUDIT_ACTIONS];
+      expect(spec.group).toBe("Permissions");
+      expect(spec.description).not.toBe("");
+      for (const target of r.targets ?? []) expect(spec.targets).toContain(target.type);
+    }
+  });
+
+  test("permissionsAuditActions(prefix) matches a renamed bridge", async () => {
+    const recorded = await recordAll("acl.");
+    const actions = permissionsAuditActions("acl.");
+    expect(new Set(recorded.map((r) => r.action))).toEqual(new Set(Object.keys(actions)));
+    expect(actions["acl.granted"]).toEqual(PERMISSIONS_AUDIT_ACTIONS["permissions.granted"]);
+  });
+
+  test("the actor option fills changes made without one", async () => {
+    const recorded: AuditRecordInputLike[] = [];
+    const system = { id: "system", type: "system" };
+    const { perms } = createTestPermissions({
+      catalog,
+      now: START,
+      hooks: auditHooks({ record: (input) => void recorded.push(input) }, { actor: system }),
+    });
+    await perms.grant({ subject: "u1", permission: "post:moderate" });
+    await perms.setRole({ subject: "u1", role: "editor", actor: "admin_1" });
+    expect(recorded.map((r) => r.actor)).toEqual([system, { id: "admin_1" }]);
   });
 });

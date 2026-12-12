@@ -7,14 +7,16 @@
  *
  * The `audit` parameter is structural ({@link AuditRecorderLike}); this module
  * imports nothing from `@xtandard/audit`, so installing permissions never pulls
- * it in.
+ * it in. {@link PERMISSIONS_AUDIT_ACTIONS} is the bridge's action catalog: spread
+ * it into your `defineActions(...)` so a strict audit log accepts these actions.
  *
  * @example
  * ```ts
- * import { createAudit } from "@xtandard/audit";
- * import { auditHooks } from "@xtandard/permissions/bridges/audit";
+ * import { createAuditCore, defineActions } from "@xtandard/audit";
+ * import { auditHooks, PERMISSIONS_AUDIT_ACTIONS } from "@xtandard/permissions/bridges/audit";
  *
- * const audit = createAudit({ storage });
+ * const actions = defineActions({ ...myActions, ...PERMISSIONS_AUDIT_ACTIONS });
+ * const audit = createAuditCore({ storage, actions });
  * const perms = createPermissions({ catalog, storage, hooks: auditHooks(audit, { tenant: "acme" }) });
  * // perms.grant(…) → audit event "permissions.granted"
  * ```
@@ -24,7 +26,7 @@
 
 import type { AfterEvent, AfterEventType, PermissionsHooks } from "../hooks/contract.ts";
 import type { Actor } from "../schema.ts";
-import { EVENT_NAMES, toJson } from "./events.ts";
+import { EVENT_DESCRIPTIONS, EVENT_NAMES, toJson, type PermissionsEventName } from "./events.ts";
 
 /** A JSON value (structural subset of `@xtandard/audit`'s metadata values). */
 export type AuditJsonValue =
@@ -66,6 +68,62 @@ export interface AuditRecorderLike {
   record(input: AuditRecordInputLike): unknown;
 }
 
+/**
+ * One action in the bridge's catalog: structurally an `@xtandard/audit` `ActionSpec`, so it fits
+ * `defineActions(...)` as is. Metadata is untyped (no validator; this module has no runtime
+ * dependencies).
+ */
+export interface PermissionsAuditActionSpec {
+  description: string;
+  group: string;
+  /** The target types the action carries (the subject first). */
+  targets: string[];
+}
+
+/** An action name this bridge records with a given prefix (default `permissions.`). */
+export type PermissionsAuditAction<P extends string = "permissions."> =
+  `${P}${PermissionsEventName}`;
+
+const ACTION_TARGETS: Readonly<Record<PermissionsEventName, readonly string[]>> = {
+  granted: ["subject", "permission"],
+  revoked: ["subject", "permission"],
+  role_changed: ["subject", "role"],
+  relationship_written: ["subject", "object"],
+  relationship_deleted: ["subject", "object"],
+};
+
+/**
+ * The bridge's action catalog for an `actionPrefix` (pass the same prefix to {@link auditHooks}).
+ * Most apps use {@link PERMISSIONS_AUDIT_ACTIONS}, the default-prefix catalog.
+ */
+export function permissionsAuditActions<P extends string = "permissions.">(
+  prefix: P = "permissions." as P,
+): { [K in PermissionsAuditAction<P>]: PermissionsAuditActionSpec } {
+  const out: Record<string, PermissionsAuditActionSpec> = {};
+  for (const name of Object.values(EVENT_NAMES)) {
+    out[`${prefix}${name}`] = {
+      description: EVENT_DESCRIPTIONS[name],
+      group: "Permissions",
+      targets: [...ACTION_TARGETS[name]],
+    };
+  }
+  return out as { [K in PermissionsAuditAction<P>]: PermissionsAuditActionSpec };
+}
+
+/**
+ * Every action {@link auditHooks} records (default prefix), as an `@xtandard/audit` action catalog.
+ * With `defineActions`, an audit log is strict about action names: spread this in, or the log
+ * rejects the bridge's events.
+ *
+ * @example
+ * ```ts
+ * const actions = defineActions({ ...myActions, ...PERMISSIONS_AUDIT_ACTIONS });
+ * ```
+ */
+export const PERMISSIONS_AUDIT_ACTIONS: {
+  readonly [K in PermissionsAuditAction]: PermissionsAuditActionSpec;
+} = permissionsAuditActions();
+
 /** Options for {@link auditHooks}. */
 export interface AuditHooksOptions {
   /** Tenant for every event, or per event. Omit to use the audit log's ambient context tenant. */
@@ -74,6 +132,11 @@ export interface AuditHooksOptions {
   actionPrefix?: string;
   /** Only record these hook event types (default: all). */
   events?: readonly AfterEventType[];
+  /**
+   * The actor for changes made without one (system writes, scripts). `@xtandard/audit` requires an
+   * actor: without this option such a change is recorded only when an audit context supplies one.
+   */
+  actor?: AuditActorLike;
 }
 
 const actorOf = (actor: Actor | null): AuditActorLike | undefined => {
@@ -174,7 +237,7 @@ export function auditHooks(
       };
       const tenant = typeof options.tenant === "function" ? options.tenant(event) : options.tenant;
       if (tenant) input.tenant = tenant;
-      const actor = actorOf(event.actor);
+      const actor = actorOf(event.actor) ?? options.actor;
       if (actor) input.actor = actor;
       await audit.record(input);
     },

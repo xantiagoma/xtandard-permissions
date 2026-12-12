@@ -3,6 +3,34 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.3.0
+
+The audit bridge ships its action catalog, so a strict `@xtandard/audit` log accepts the bridge's
+events without copying their names by hand. Backwards compatible.
+
+### 🚀 Enhancements
+
+- **bridges/audit:** `PERMISSIONS_AUDIT_ACTIONS`: the five actions `auditHooks` records
+  (`permissions.granted`, `.revoked`, `.role_changed`, `.relationship_written`,
+  `.relationship_deleted`), each with a description, the `Permissions` group and its target types,
+  structurally an `@xtandard/audit` `ActionSpec`. Use
+  `defineActions({ ...myActions, ...PERMISSIONS_AUDIT_ACTIONS })`. `permissionsAuditActions(prefix)`
+  builds it for a custom `actionPrefix`. Types `PermissionsAuditAction` and
+  `PermissionsAuditActionSpec`.
+- **bridges/audit:** `auditHooks(audit, { actor })`: the actor for changes made without one.
+  `@xtandard/audit` requires an actor, so such changes were rejected unless an audit context
+  supplied one.
+
+### 📖 Documentation
+
+- The audit examples call `createAuditCore` (they said `createAudit`, which `@xtandard/audit` does
+  not export) and show the catalog spread.
+
+### Migration
+
+- If your audit log uses `defineActions`, replace the hand-copied `permissions.*` entries with
+  `...PERMISSIONS_AUDIT_ACTIONS`.
+
 ## v0.2.1
 
 ### 🩹 Fixes
