@@ -1,6 +1,6 @@
 {
   "name": "@xtandard/permissions",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Embeddable permissions service as a library: a typed catalog of roles and assignable permissions in code, per-subject grants in any storage, synchronous checks, an admin panel, React hooks and auth-library integrations.",
   "keywords": [
     "abac",
@@ -442,6 +442,7 @@
     "build:react": "vite build --config vite.react.config.ts && xtandard-kit scope-embed-css --scope xtandard-permissions && tsc -p tsconfig.react.json",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage",
+    "test:consumer": "tsc -p test/consumer/tsconfig.json",
     "test:bun": "bun test ./test/*.bun.test.ts",
     "test:e2e": "playwright test",
     "lint": "vp lint",
@@ -472,7 +473,7 @@
     "examples:demos": "bun scripts/example.ts all --demo"
   },
   "dependencies": {
-    "@xtandard/kit": "^0.1.2",
+    "@xtandard/kit": "^0.1.5",
     "@xtandard/lib": "^0.9.0",
     "valibot": "^1.0.0",
     "wouter": "^3.10.0"
@@ -495,7 +496,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "@vitest/coverage-v8": "^4.1.6",
-    "@xtandard/audit": "^0.3.0",
+    "@xtandard/audit": "^0.3.1",
     "better-auth": "^1.7.27",
     "changelogen": "^0.6.2",
     "clsx": "^2.1",

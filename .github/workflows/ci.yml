@@ -20,3 +20,17 @@ jobs:
       e2e: true
       # bun.lock is written by Bun 1.4 (lockfile v2 format the 1.3 default can't read).
       bun-version: "1.4.4"
+
+  # A consumer of the built package (test/consumer/, `bun run test:consumer`): a root-created engine
+  # passed into the `/elysia2` API, against `dist/`. The kit's reusable workflow has no post-build
+  # hook, so it is its own job.
+  consumer-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - run: bun run build:lib && bun run build:elysia2-types
+      - run: bun run test:consumer
