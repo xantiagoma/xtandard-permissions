@@ -3,6 +3,21 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.3.3
+
+### 🩹 Fixes
+
+- **deps:** `@xtandard/lib` is `>=0.9.0 <1` (was `^0.9.0`, which under 0.x excludes 0.10). An app
+  on a newer lib got a second copy, and the policy types (`RuleHelpers`, `AsyncRule`) of the two
+  copies clashed, so its `definePermissions` catalog stopped type-checking. Package managers now
+  dedupe to the app's copy.
+
+### 🏡 Chore
+
+- CI job `lib-latest`: typecheck, tests and the consumer test against the newest `@xtandard/lib`
+  (the lockfile keeps testing 0.9.0). New consumer test `test/consumer/lib.ts`: an app's own lib
+  policy helpers and types inside a catalog.
+
 ## v0.3.2
 
 ### 🩹 Fixes

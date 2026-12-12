@@ -34,3 +34,23 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build:lib && bun run build:elysia2-types
       - run: bun run test:consumer
+
+  # `@xtandard/lib` is ">=0.9.0 <1" so an app's newer lib dedupes with ours; the lockfile tests the
+  # floor (0.9.0), this job the newest release: typecheck (incl. doc snippets), tests, and the
+  # consumer test (test/consumer/lib.ts: an app's own lib types inside a catalog) against `dist/`.
+  lib-latest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - name: Install the newest @xtandard/lib
+        run: |
+          bun add @xtandard/lib@latest
+          grep '"version"' node_modules/@xtandard/lib/package.json
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build:lib && bun run build:elysia2-types
+      - run: bun run test:consumer
