@@ -3,6 +3,23 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.3.1
+
+### 🩹 Fixes
+
+- **bridges/audit:** changes made without an actor are recorded with `PERMISSIONS_SYSTEM_ACTOR`
+  (`{ id: "system:permissions", type: "system" }`) by default. `@xtandard/audit` rejects events
+  without an actor, so these were lost unless an audit context supplied one. Option
+  `systemActor?: AuditActorLike | false` (`false`: leave it to the audit context), as in
+  entitlements. The 0.3.0 `actor` option is a deprecated alias.
+- **bridges/audit:** `AuditRecorderLike.record` takes `never`, so a core typed by its action catalog
+  (`createAuditCore({ actions })`) can be passed to `auditHooks` (it was a type error).
+
+### Migration
+
+- If you rely on an audit context's actor for engine writes made without `actor`, pass
+  `systemActor: false`.
+
 ## v0.3.0
 
 The audit bridge ships its action catalog, so a strict `@xtandard/audit` log accepts the bridge's

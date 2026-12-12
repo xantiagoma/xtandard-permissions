@@ -7,7 +7,12 @@
  *
  * @module bridges/audit
  */
-export { auditHooks, PERMISSIONS_AUDIT_ACTIONS, permissionsAuditActions } from "./bridges/audit.ts";
+export {
+  auditHooks,
+  PERMISSIONS_AUDIT_ACTIONS,
+  PERMISSIONS_SYSTEM_ACTOR,
+  permissionsAuditActions,
+} from "./bridges/audit.ts";
 export type {
   AuditActorLike,
   AuditHooksOptions,

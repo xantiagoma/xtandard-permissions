@@ -63,9 +63,14 @@ export interface AuditRecordInputLike {
   description?: string;
 }
 
-/** Anything with an `@xtandard/audit`-compatible `record`. */
+/**
+ * Anything with an `@xtandard/audit`-compatible `record`; the bridge calls it with an
+ * {@link AuditRecordInputLike}. The parameter is typed `never` so a core typed by its action
+ * catalog (`createAuditCore({ actions })`, whose `record` only accepts that catalog's actions) is
+ * accepted too.
+ */
 export interface AuditRecorderLike {
-  record(input: AuditRecordInputLike): unknown;
+  record(input: never): unknown;
 }
 
 /**
@@ -124,6 +129,13 @@ export const PERMISSIONS_AUDIT_ACTIONS: {
   readonly [K in PermissionsAuditAction]: PermissionsAuditActionSpec;
 } = permissionsAuditActions();
 
+/** The actor recorded for changes made without one (system writes, jobs, scripts). */
+export const PERMISSIONS_SYSTEM_ACTOR: AuditActorLike = {
+  id: "system:permissions",
+  type: "system",
+  name: "@xtandard/permissions",
+};
+
 /** Options for {@link auditHooks}. */
 export interface AuditHooksOptions {
   /** Tenant for every event, or per event. Omit to use the audit log's ambient context tenant. */
@@ -133,9 +145,12 @@ export interface AuditHooksOptions {
   /** Only record these hook event types (default: all). */
   events?: readonly AfterEventType[];
   /**
-   * The actor for changes made without one (system writes, scripts). `@xtandard/audit` requires an
-   * actor: without this option such a change is recorded only when an audit context supplies one.
+   * Actor for changes made without one (system writes, jobs, scripts): `@xtandard/audit` rejects
+   * events without an actor. Default {@link PERMISSIONS_SYSTEM_ACTOR}; `false` leaves it out, so
+   * the audit log's ambient context actor applies.
    */
+  systemActor?: AuditActorLike | false;
+  /** @deprecated Since 0.3.1: use `systemActor` (same meaning; `systemActor` wins when both are set). */
   actor?: AuditActorLike;
 }
 
@@ -224,6 +239,10 @@ export function auditHooks(
 ): PermissionsHooks {
   const prefix = options.actionPrefix ?? "permissions.";
   const only = options.events ? new Set<AfterEventType>(options.events) : undefined;
+  const systemActor =
+    options.systemActor === undefined
+      ? (options.actor ?? PERMISSIONS_SYSTEM_ACTOR)
+      : options.systemActor;
   return {
     async after(event) {
       if (only && !only.has(event.type)) return;
@@ -237,9 +256,9 @@ export function auditHooks(
       };
       const tenant = typeof options.tenant === "function" ? options.tenant(event) : options.tenant;
       if (tenant) input.tenant = tenant;
-      const actor = actorOf(event.actor) ?? options.actor;
+      const actor = actorOf(event.actor) ?? (systemActor ? { ...systemActor } : undefined);
       if (actor) input.actor = actor;
-      await audit.record(input);
+      await audit.record(input as never);
     },
   };
 }
