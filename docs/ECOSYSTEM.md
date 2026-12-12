@@ -116,7 +116,8 @@ migration, `grant({ subject, permission })` with no `actor`) is recorded with
 or the `systemActor` you pass. Inside an audit context (`runWithAuditContext`, the framework
 middleware) whose actor should win, pass `systemActor: false`.
 
-`auditHooks` accepts a core typed by its catalog (`createAuditCore({ actions })`) as is.
+`auditHooks` takes the core or a buffered `createRecorder(core)` (whose `record` returns nothing),
+typed by a catalog or not, as is: no adapter, no cast.
 
 ## Webhooks — `@xtandard/permissions/bridges/webhooks`
 
