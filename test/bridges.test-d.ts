@@ -52,3 +52,23 @@ test("auditHooks accepts a core typed by its action catalog", () => {
   auditHooks(typedCore);
   auditHooks({ record: (_input: { action: string }) => undefined });
 });
+
+test("auditHooks takes the real @xtandard/audit core and buffered recorder, typed or not, with no cast", async () => {
+  // Type-only: permissions never imports @xtandard/audit at runtime (ADR 0011); a devDependency here.
+  type Audit = typeof import("@xtandard/audit");
+  type Storage = Parameters<Audit["createAuditCore"]>[0]["storage"];
+  const { createAuditCore, createRecorder, defineActions } = {} as Audit;
+  const storage = {} as Storage;
+
+  const actions = defineActions({
+    "invoice.paid": { targets: ["invoice"] },
+    ...PERMISSIONS_AUDIT_ACTIONS,
+  });
+  const typed = createAuditCore({ storage, actions });
+  auditHooks(typed); // record(): Promise
+  auditHooks(createRecorder(typed)); // record(): void (buffered)
+  auditHooks(createAuditCore({ storage }));
+  auditHooks(createRecorder(createAuditCore({ storage })));
+
+  expectTypeOf(PERMISSIONS_AUDIT_ACTIONS).toExtend<import("@xtandard/audit").AuditActionSpecs>();
+});
