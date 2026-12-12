@@ -14,5 +14,5 @@
     "types": [],
     "paths": { "elysia": ["../../node_modules/elysia-v2"] }
   },
-  "include": ["elysia2.ts"]
+  "include": ["elysia2.ts", "lib.ts"]
 }
