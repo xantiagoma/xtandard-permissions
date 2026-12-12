@@ -1,0 +1,18 @@
+{
+  // A consumer of the BUILT package: `@xtandard/permissions` resolves through this repo's
+  // package.json `exports` to `dist/` (self-reference), and `elysia` is Elysia 2, as for a consumer
+  // of `@xtandard/permissions/elysia2`. Run `bun run build` first.
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": { "elysia": ["../../node_modules/elysia-v2"] }
+  },
+  "include": ["elysia2.ts"]
+}

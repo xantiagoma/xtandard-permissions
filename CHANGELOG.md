@@ -3,6 +3,23 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.3.2
+
+### 🩹 Fixes
+
+- **elysia2:** an engine created from the root entry can be passed to the `/elysia2` API
+  (`requirePermission`, `permissionsPanel`, `permissionsElysia`). `dist/types-elysia2` shipped its
+  own copy of the engine types, so tsc failed with "not assignable" / "Two different types with this
+  name exist". Built with `@xtandard/kit` ^0.1.5, whose `fix-elysia2-types` makes those declarations
+  re-export the pack's.
+
+### 🏡 Chore
+
+- `@xtandard/kit` ^0.1.5. A consumer type test (`test/consumer/`, `bun run test:consumer`, its own CI
+  job) passes a root-created engine into `/elysia2` against the built package.
+- Type tests against `@xtandard/audit` 0.3.1 (devDependency, type-only): its core, its buffered
+  recorder and anything typed as its `AuditRecorderLike` pass to `auditHooks`.
+
 ## v0.3.1
 
 ### 🩹 Fixes

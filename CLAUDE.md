@@ -33,7 +33,9 @@ jobs (full suites, builds, `docs:build`) through `/Users/santi/Projects/xtandard
 - Tests: `test/*.test.ts` (vitest), `test/*.bun.test.ts` (bun:sqlite), `test/*.test-d.ts` (types).
   Every wrapped driver runs the kit storage conformance (`test/storage-contract.ts`) **and** the grant
   conformance (`test/grant-contract.ts`); live Redis/Mongo/Postgres/MySQL suites skip when
-  `REDIS_URL` / `MONGO_URL` / `POSTGRES_URL` / `MYSQL_URL` are unset.
+  `REDIS_URL` / `MONGO_URL` / `POSTGRES_URL` / `MYSQL_URL` are unset. `test/consumer/` typechecks
+  the BUILT package as a consumer would (`bun run build`, then `bun run test:consumer`; own CI job):
+  a root-created engine must pass into `/elysia2`.
 - Docs: `README.md` and `docs/*.md` are the source of truth (GitHub and npm render them). Every code
   sample that can compile lives in `examples/docs-snippets/` and is typechecked by the `typecheck`
   script; change the snippet and the doc together.

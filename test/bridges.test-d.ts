@@ -72,3 +72,10 @@ test("auditHooks takes the real @xtandard/audit core and buffered recorder, type
 
   expectTypeOf(PERMISSIONS_AUDIT_ACTIONS).toExtend<import("@xtandard/audit").AuditActionSpecs>();
 });
+
+test("anything typed as @xtandard/audit's own AuditRecorderLike (0.3.1) passes too", () => {
+  const recorder = {} as import("@xtandard/audit").AuditRecorderLike;
+  auditHooks(recorder);
+  // A test double typed against audit's RecordInput.
+  auditHooks({ record: (_input: import("@xtandard/audit").RecordInput) => undefined });
+});
