@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   auditHooks,
   PERMISSIONS_AUDIT_ACTIONS,
+  PERMISSIONS_SYSTEM_ACTOR,
   permissionsAuditActions,
   type AuditRecordInputLike,
 } from "../src/bridges/audit.ts";
@@ -102,8 +103,8 @@ describe("auditHooks", () => {
         { role: null, previous: "admin" },
       ],
     ]);
-    // A system write (no actor) records no actor.
-    expect(recorded[4]).not.toHaveProperty("actor");
+    // A system write (no actor) records the system actor (audit requires one).
+    expect(recorded[4]!.actor).toEqual(PERMISSIONS_SYSTEM_ACTOR);
   });
 
   test("filters events, renames the prefix, resolves the tenant per event", async () => {
@@ -350,16 +351,28 @@ describe("PERMISSIONS_AUDIT_ACTIONS", () => {
     expect(actions["acl.granted"]).toEqual(PERMISSIONS_AUDIT_ACTIONS["permissions.granted"]);
   });
 
-  test("the actor option fills changes made without one", async () => {
-    const recorded: AuditRecordInputLike[] = [];
-    const system = { id: "system", type: "system" };
-    const { perms } = createTestPermissions({
-      catalog,
-      now: START,
-      hooks: auditHooks({ record: (input) => void recorded.push(input) }, { actor: system }),
-    });
-    await perms.grant({ subject: "u1", permission: "post:moderate" });
-    await perms.setRole({ subject: "u1", role: "editor", actor: "admin_1" });
-    expect(recorded.map((r) => r.actor)).toEqual([system, { id: "admin_1" }]);
+  test("systemActor fills changes made without one; false leaves it to the audit context", async () => {
+    async function run(options: Parameters<typeof auditHooks>[1]) {
+      const recorded: AuditRecordInputLike[] = [];
+      const { perms } = createTestPermissions({
+        catalog,
+        now: START,
+        hooks: auditHooks(
+          { record: (input: AuditRecordInputLike) => void recorded.push(input) },
+          options,
+        ),
+      });
+      await perms.grant({ subject: "u1", permission: "post:moderate" });
+      await perms.setRole({ subject: "u1", role: "editor", actor: "admin_1" });
+      return recorded.map((r) => r.actor);
+    }
+    const jobs = { id: "jobs", type: "system" };
+    expect(await run({})).toEqual([PERMISSIONS_SYSTEM_ACTOR, { id: "admin_1" }]);
+    expect(await run({ systemActor: jobs })).toEqual([jobs, { id: "admin_1" }]);
+    expect(await run({ systemActor: false })).toEqual([undefined, { id: "admin_1" }]);
+    // `actor` (0.3.0) is a deprecated alias; `systemActor` wins.
+    expect(await run({ actor: jobs })).toEqual([jobs, { id: "admin_1" }]);
+    expect(await run({ actor: jobs, systemActor: false })).toEqual([undefined, { id: "admin_1" }]);
+    expect(PERMISSIONS_SYSTEM_ACTOR.id).toBe("system:permissions");
   });
 });

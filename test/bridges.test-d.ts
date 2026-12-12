@@ -1,5 +1,6 @@
 import { expectTypeOf, test } from "vitest";
 import {
+  auditHooks,
   PERMISSIONS_AUDIT_ACTIONS,
   permissionsAuditActions,
   type PermissionsAuditAction,
@@ -38,4 +39,16 @@ test("permissionsAuditActions(prefix) keys follow the prefix", () => {
   expectTypeOf<keyof typeof actions>().toEqualTypeOf<PermissionsAuditAction<"acl.">>();
   // @ts-expect-error — the default-prefix name is not in a renamed catalog
   void actions["permissions.granted"];
+});
+
+test("auditHooks accepts a core typed by its action catalog", () => {
+  // `createAuditCore({ actions })`'s `record` only takes the catalog's actions.
+  type Input = {
+    tenant?: string;
+    action: PermissionsAuditAction | "invoice.paid";
+    actor: { id: string };
+  };
+  const typedCore = { record: async (_input: Input) => ({ id: "evt_1" }) };
+  auditHooks(typedCore);
+  auditHooks({ record: (_input: { action: string }) => undefined });
 });

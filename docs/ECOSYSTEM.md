@@ -70,7 +70,7 @@ const audit = createAuditCore({ storage, actions });
 const perms = createPermissions({
   catalog,
   storage,
-  hooks: auditHooks(audit, { tenant: "acme", actor: { id: "system", type: "system" } }),
+  hooks: auditHooks(audit, { tenant: "acme" }),
 });
 
 await perms.grant({ subject: "user_1", permission: "post:moderate", actor: "admin_1" });
@@ -85,16 +85,16 @@ await perms.grant({ subject: "user_1", permission: "post:moderate", actor: "admi
 | `relationship.written` | `permissions.relationship_written` | `subject`, `object`                     | `object`, `relation`, `subject`, `createdBy`, `createdAt`, `reason` |
 | `relationship.deleted` | `permissions.relationship_deleted` | `subject`, `object`                     | the same; `reason` is the deleter's                                 |
 
-Each record carries `occurredAt` (the commit time), the `actor` when there was one
-(`{ id, type?, name?, email? }`) and a one-line `description` ("Granted post:moderate",
+Each record carries `occurredAt` (the commit time), the `actor` (`{ id, type?, name?, email? }`; the
+system actor when the change had none) and a one-line `description` ("Granted post:moderate",
 "Role member → admin", "Cleared the stored role (was admin)").
 
-| Option         | Default          | Description                                                   |
-| -------------- | ---------------- | ------------------------------------------------------------- |
-| `tenant`       | ambient context  | A tenant for every event, or `(event) => tenant`.             |
-| `actor`        | ambient context  | The actor for changes made without one (system writes, jobs). |
-| `actionPrefix` | `"permissions."` | Prefix of the audit action.                                   |
-| `events`       | all              | Only these hook event types.                                  |
+| Option         | Default                    | Description                                                                     |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `tenant`       | ambient context            | A tenant for every event, or `(event) => tenant`.                               |
+| `systemActor`  | `PERMISSIONS_SYSTEM_ACTOR` | The actor for changes made without one; `false` leaves it to the audit context. |
+| `actionPrefix` | `"permissions."`           | Prefix of the audit action.                                                     |
+| `events`       | all                        | Only these hook event types.                                                    |
 
 ### The action catalog
 
@@ -111,8 +111,12 @@ With a custom `actionPrefix`, use `permissionsAuditActions(prefix)` with the sam
 `auditHooks(audit, { actionPrefix: "acl." })`.
 
 `@xtandard/audit` requires an actor on every event. A change made without one (a script, a
-migration, `grant({ subject, permission })` with no `actor`) is recorded only if an audit context
-supplies an actor (`runWithAuditContext`, the framework middleware) or you pass the `actor` option.
+migration, `grant({ subject, permission })` with no `actor`) is recorded with
+`PERMISSIONS_SYSTEM_ACTOR` (`{ id: "system:permissions", type: "system", name: "@xtandard/permissions" }`),
+or the `systemActor` you pass. Inside an audit context (`runWithAuditContext`, the framework
+middleware) whose actor should win, pass `systemActor: false`.
+
+`auditHooks` accepts a core typed by its catalog (`createAuditCore({ actions })`) as is.
 
 ## Webhooks — `@xtandard/permissions/bridges/webhooks`
 

@@ -39,7 +39,7 @@ export const perms = createPermissions({
   catalog: permissions,
   storage: createMemoryStorage(),
   hooks: [
-    auditHooks(audit, { tenant: "acme", actor: { id: "system", type: "system" } }),
+    auditHooks(audit, { tenant: "acme" }), // actor-less changes: PERMISSIONS_SYSTEM_ACTOR
     webhooksHooks(webhooks, { application: "my-app" }),
   ],
 });
