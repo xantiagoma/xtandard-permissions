@@ -24,17 +24,18 @@ Bun.serve({ port: 3000, fetch: panel.fetch });
 `createFetchHandler` returns `{ fetch, engine, openapi(), close() }`. Every adapter wraps it, the
 CLI's `serve` runs it and so does the Docker image.
 
-| Option                           | Default            | What                                                                                                           |
-| -------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `permissions`                    | built from options | The engine. Or pass `catalog` + `storage` (and any `createPermissions` option) to build one.                   |
-| `basePath`                       | `""`               | Mount prefix, e.g. `"/permissions"`.                                                                           |
-| `provider` + `providerOptions`   | —                  | A `PermissionsAuthProvider`, adapted with [`toKitAuth`](./AUTH.md#using-a-provider-with-the-panel-and-router). |
-| `auth` + `authorization`         | from `provider`    | Any kit providers (they win over `provider`), e.g. `basicAuth` + `rolesAuthorization`.                         |
-| `readonly`                       | the engine's       | Refuse grants and role changes with `423`.                                                                     |
-| `roleSource`, `lookupSubject`    | `"stored"`, none   | Engine options: who owns roles, and the provider's role by id ([AUTH.md](./AUTH.md#who-owns-roles)).           |
-| `checkContext(request, subject)` | —                  | The rules' `ctx` for `POST /api/me/check` (never taken from the body).                                         |
-| `cors`                           | off                | Answer preflights and decorate responses (a cross-origin embed).                                               |
-| `title`, `logoUrl`, `uiDir`      | —                  | The SPA's title and logo; where the built UI is served from.                                                   |
+| Option                           | Default            | What                                                                                                             |
+| -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `permissions`                    | built from options | The engine. Or pass `catalog` + `storage` (and any `createPermissions` option) to build one.                     |
+| `basePath`                       | `""`               | Mount prefix, e.g. `"/permissions"`.                                                                             |
+| `provider` + `providerOptions`   | —                  | A `PermissionsAuthProvider`, adapted with [`toKitAuth`](./AUTH.md#using-a-provider-with-the-panel-and-router).   |
+| `auth` + `authorization`         | from `provider`    | Any kit providers (they win over `provider`), e.g. `basicAuth` + `rolesAuthorization`.                           |
+| `readonly`                       | the engine's       | Refuse grants and role changes with `423`.                                                                       |
+| `roleSource`, `lookupSubject`    | `"stored"`, none   | Engine options: who owns roles, and the provider's role by id ([AUTH.md](./AUTH.md#who-owns-roles)).             |
+| `checkContext(request, subject)` | —                  | The rules' `ctx` for `POST /api/me/check` (never taken from the body).                                           |
+| `cors`                           | off                | Answer preflights and decorate responses (a cross-origin embed).                                                 |
+| `csrf`                           | on                 | Block forged cross-site mutations ([CSRF](#csrf)); `{ allowedOrigins }` trusts an embedding origin, `false` off. |
+| `title`, `logoUrl`, `uiDir`      | —                  | The SPA's title and logo; where the built UI is served from.                                                     |
 
 Auth plugs in three ways:
 
@@ -57,6 +58,46 @@ createFetchHandler({ permissions: perms });
 ```
 
 Who may do what is [AUTHORIZATION.md](./AUTHORIZATION.md).
+
+### CSRF
+
+A cookie-session panel is a CSRF target: a page on another site can post a form to it and the
+browser attaches the cookies. So the panel checks every request that is not `GET`, `HEAD` or
+`OPTIONS` before the API runs, **on by default** (the kit's check, since permissions 0.3.4). It
+answers `403 { code: "CSRF" }` to a request a cross-site page can send without a CORS preflight (a
+`POST` with no `Content-Type`, a form one or `text/plain`, and no bearer token), unless the browser
+says it is same-origin (`Sec-Fetch-Site`), or its `Origin` is the request host, in
+`csrf.allowedOrigins`, or allowed by the panel's `cors`. JSON requests, `PUT` / `PATCH` / `DELETE`,
+bearer tokens and API keys, and clients that send no `Origin` (curl, a backend) pass. `Basic`
+credentials are checked like cookies, because browsers replay them.
+
+```ts
+// Trust an origin that embeds the panel, or let `cors` trust it.
+createFetchHandler({
+  permissions: perms,
+  basePath: "/permissions",
+  csrf: { allowedOrigins: ["https://app.example.com"] }, // or (origin) => boolean
+});
+createFetchHandler({
+  permissions: perms,
+  basePath: "/permissions",
+  cors: { origin: ["https://app.example.com"], credentials: true }, // also trusted by the check
+});
+```
+
+- **Same origin** (the panel mounted in your app): nothing to do.
+- **Behind a reverse proxy:** nothing to do for current browsers; for older ones, pass the public
+  host as `Host` or `X-Forwarded-Host`.
+- **A cross-origin embed with cookies:** set the panel's `cors` (above). If your framework handles
+  CORS instead, the bundled UI and the React embed send `X-Xtandard-Csrf: 1` on bodyless `POST`s,
+  so they pass once the preflight allows that header; or list the origin in `csrf.allowedOrigins`.
+  The React hooks (`/api/me`, `/api/me/check`) send JSON and pass.
+- **Scripts and services:** send JSON or a bearer token; a request with no `Origin` is never
+  blocked.
+- **Off:** `csrf: false` (or `{ enabled: false }`), only when something else guards mutations.
+
+The full rules and recipes are in the
+[kit's server guide](https://me.xantiagoma.com/xtandard-kit/).
 
 ## Routes
 

@@ -3,6 +3,31 @@
 All notable changes to `@xtandard/permissions`. Versions follow ZeroVer (`0.x`); entries are
 generated from conventional commits with `changelogen` (see [Releases](./docs/RELEASES.md)).
 
+## v0.3.4
+
+### 🔒 Security
+
+- **panel:** CSRF check on every mutation, on by default (`@xtandard/kit` ^0.1.7). The panel had no
+  CSRF defence: its router parses JSON whatever the `Content-Type`, so a cookie-session panel relied
+  on `SameSite=Lax` alone and a cross-site `text/plain` or form post could grant permissions. Such a
+  request (a `POST` a browser sends without a preflight, no bearer token) now gets
+  `403 { code: "CSRF" }` unless it is same-origin, or its `Origin` is in `csrf.allowedOrigins` or
+  allowed by the panel's `cors`. JSON, `PUT` / `PATCH` / `DELETE`, bearer / API-key and non-browser
+  requests pass. New panel option `csrf: { allowedOrigins, enabled } | false` (type
+  `PermissionsCsrfOptions`) on `createFetchHandler` and every adapter. The bundled UI and the React
+  embed are rebuilt and send `X-Xtandard-Csrf: 1` on bodyless `POST`s, for cross-origin embeds whose
+  CORS is in the host framework. See [HTTP_API.md](./docs/HTTP_API.md#csrf).
+
+### 🚀 Enhancements
+
+- **storage/drizzle:** `createDrizzleStorage({ run })` runs every operation through your runner, for
+  row-level security (a transaction that sets the tenant first). See
+  [STORAGE.md](./docs/STORAGE.md#drivers).
+- **auth/delegated:** `authenticate(request, ctx, context)` receives the framework context the
+  request arrived with (Elysia's with `derive`, Hono's `c`, Express's `req`), so a principal your
+  framework resolved is reused. See
+  [AUTH.md](./docs/AUTH.md#reusing-the-principal-your-framework-resolved).
+
 ## v0.3.3
 
 ### 🩹 Fixes

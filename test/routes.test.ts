@@ -425,4 +425,49 @@ describe("createFetchHandler", () => {
     );
     expect(res.headers.get("access-control-allow-origin")).toBe("https://app.example.com");
   });
+
+  // A cross-site page can send a text/plain POST without a preflight; the router parses its JSON.
+  const forged = (origin: string, extra: Record<string, string> = {}) =>
+    new Request("http://localhost/api/grants", {
+      method: "POST",
+      headers: { "content-type": "text/plain", origin, "sec-fetch-site": "cross-site", ...extra },
+      body: JSON.stringify({ subject: "u1", permission: "post:moderate" }),
+    });
+
+  test("csrf: on by default, a forged cross-site POST gets 403 CSRF and writes nothing", async () => {
+    const { panel, perms } = testPanel();
+    const res = await panel.fetch(forged("https://evil.example"));
+    expect(res.status).toBe(403);
+    expect((await body(res)).code).toBe("CSRF");
+    expect(await perms.list({ subject: "u1" })).toHaveLength(0);
+    // JSON (preflighted), same-origin, bearer and non-browser requests pass
+    expect(
+      (
+        await panel.fetch(
+          req(
+            "POST",
+            "/api/grants",
+            { subject: "u1", permission: "post:moderate" },
+            { origin: "https://evil.example" },
+          ),
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (await panel.fetch(forged("http://localhost", { "sec-fetch-site": "same-origin" }))).status,
+    ).toBe(200);
+    expect(
+      (await panel.fetch(forged("https://evil.example", { authorization: "Bearer t" }))).status,
+    ).toBe(200);
+  });
+
+  test("csrf: allowedOrigins, the cors origins, or off", async () => {
+    const allowed = testPanel({ csrf: { allowedOrigins: ["https://app.example.com"] } });
+    expect((await allowed.panel.fetch(forged("https://app.example.com"))).status).toBe(201);
+    expect((await allowed.panel.fetch(forged("https://evil.example"))).status).toBe(403);
+    const cors = testPanel({ cors: { origin: "https://app.example.com", credentials: true } });
+    expect((await cors.panel.fetch(forged("https://app.example.com"))).status).toBe(201);
+    const off = testPanel({ csrf: false });
+    expect((await off.panel.fetch(forged("https://evil.example"))).status).toBe(201);
+  });
 });

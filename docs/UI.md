@@ -67,7 +67,7 @@ import "@xtandard/permissions/react/styles.css";
 | Prop          | Default         | Notes                                                                                                     |
 | ------------- | --------------- | --------------------------------------------------------------------------------------------------------- |
 | `apiBaseUrl`  | `""`            | where the panel is mounted (same origin, or a full URL)                                                   |
-| `credentials` | `"same-origin"` | `"include"` for a cross-origin cookie embed (enable `cors` on the panel)                                  |
+| `credentials` | `"same-origin"` | `"include"` for a cross-origin cookie embed (enable `cors` on the panel; see [CSRF](./HTTP_API.md#csrf))  |
 | `fetch`       | global `fetch`  | inject headers (a bearer token), instrument calls                                                         |
 | `theme`       | `"auto"`        | `"auto"` (own switcher), `"inherit"` (follow the host's `dark` class / `data-theme`), `"light"`, `"dark"` |
 | `routing`     | `"hash"`        | `"hash"`, `"browser"` (under `routerBase`), `"memory"`, or a wouter location hook                         |

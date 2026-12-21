@@ -2,8 +2,8 @@
 
 `@xtandard/permissions` does not authenticate anyone. It asks your auth library **who is calling**
 and **what role it gives them**, through a small contract (ADR 0006), and ships three
-implementations of it plus a better-auth plugin (ADR 0007). The better-auth, session, JWT and
-custom-provider samples on this page compile: they live in
+implementations of it plus a better-auth plugin (ADR 0007). The better-auth, session, JWT,
+delegated and custom-provider samples on this page compile: they live in
 [`examples/docs-snippets/`](../examples/docs-snippets/).
 
 | You use                             | Import                                     | What you get                                        |
@@ -145,6 +145,65 @@ The framework guards take the provider too: `requirePermission(perms, "billing.r
 - The runtime routes (`/api/me`, `/api/me/check`) only need a subject.
 - `kit.subject(request)` resolves the caller with its effective role, and `kit.canManage(subject,
 request)` gives the manage decision, for your own routes.
+
+### Reusing the principal your framework resolved
+
+When your framework already knows the user (an Elysia `derive`, a Hono middleware, passport),
+`delegatedAuth` from `@xtandard/permissions/auth/delegated` hands it to the panel instead of a
+provider. `authenticate(request, ctx, context)` receives the framework context the request arrived
+with: the adapters attach it (`permissionsElysia`, Elysia 1 and 2: Elysia's handler context with
+what `derive` / `resolve` added; `hono.permissionsPanel`: `c`; `express.permissionsPanel`: `req`).
+It is `undefined` for `Bun.serve`, `Elysia.mount` and Next.js, so read the request there. `context`
+is `{ adapter, ctx }`, for one resolver serving several frameworks; type `ctx` with the generic.
+
+```ts
+import type { Principal } from "@xtandard/permissions";
+import { delegatedAuth } from "@xtandard/permissions/auth/delegated";
+import { rolesAuthorization } from "@xtandard/permissions/authorization/roles";
+
+const authorization = rolesAuthorization(); // principal.roles: viewer / manager / admin
+
+// Elysia: derive the user once, on the app, before the permissions plugin.
+new Elysia()
+  .derive(async ({ headers }) => ({ user: await sessionUser(headers.cookie) }))
+  .use(
+    elysia.permissionsElysia({
+      permissions: perms,
+      prefix: "/permissions",
+      auth: delegatedAuth<{ user: Principal | null }>({
+        authenticate: (_request, ctx) => ctx?.user ?? null,
+      }),
+      authorization,
+    }),
+  );
+
+// Hono: a middleware sets it; the panel reads `c.get("user")`.
+type Env = { Variables: { user: Principal | null } };
+honoApp.route(
+  "/permissions",
+  hono.permissionsPanel({
+    permissions: perms,
+    basePath: "/permissions",
+    auth: delegatedAuth<Context<Env>>({ authenticate: (_request, c) => c?.get("user") ?? null }),
+    authorization,
+  }),
+);
+
+// Express: passport's `req.user`, or `res.locals`.
+express.permissionsPanel({
+  permissions: perms,
+  basePath: "/permissions",
+  auth: delegatedAuth<ExpressRequest & { user?: Principal }>({
+    authenticate: (_request, req) => req?.user ?? req?.res?.locals.user ?? null,
+  }),
+  authorization,
+});
+```
+
+With Elysia, register `derive` on the app before `.use(…)` (or with `{ as: "global" }`) so it
+reaches the plugin's routes. A resolver that takes only `request` keeps working. If you build the
+`Request` for the panel yourself, attach the context with `setRequestContext` from
+`@xtandard/kit/adapters/node`.
 
 ## better-auth
 
