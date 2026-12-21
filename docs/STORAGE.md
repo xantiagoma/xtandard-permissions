@@ -68,12 +68,27 @@ const postgres = createPostgresStorage({ client: pool });
 export const permissionsKv = pgPermissionsTable();
 const viaDrizzle = createDrizzleStorage({ db: drizzle(pool), table: permissionsKv });
 
+// Drizzle with row-level security: every operation runs through your runner (SET LOCAL tenant).
+const tenantScoped = createDrizzleStorage({
+  db,
+  table: permissionsKv,
+  run: (fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant', ${currentTenant()}, true)`);
+      return fn(tx);
+    }),
+});
+
 // SQLite on bun:sqlite, libSQL / Turso, MongoDB, files.
 const sqlite = createSqliteStorage({ path: "./permissions.db" });
 const libsql = createLibsqlStorage({ url: "file:permissions.db" });
 const mongo = createMongoStorage({ url: process.env.MONGO_URL! });
 const files = createFileStorage({ dir: "./.permissions" });
 ```
+
+`createDrizzleStorage({ run })` sends every operation, all its statements, through `run(fn)` with
+the `db` to use, so an app with row-level security everywhere sets its tenant first (a generic
+`withTenant(fn)` you already have fits as is). Without `run`, statements auto-commit on `db`.
 
 Conventions shared by every kit driver: borrowed clients are never closed; optional peers (and
 `bun:sqlite`) load lazily on first use with an error naming the package to install, so importing a

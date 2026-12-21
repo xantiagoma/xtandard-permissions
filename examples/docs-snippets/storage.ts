@@ -8,6 +8,7 @@ import { createMongoStorage } from "@xtandard/permissions/storage/mongodb";
 import { createPostgresStorage } from "@xtandard/permissions/storage/postgres";
 import { createRedisStorage } from "@xtandard/permissions/storage/redis";
 import { createSqliteStorage } from "@xtandard/permissions/storage/sqlite";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
 import { permissions } from "./permissions.ts";
@@ -28,6 +29,19 @@ const watched = withWatch(postgres, pgListenNotify(listener));
 export const permissionsKv = pgPermissionsTable();
 const viaDrizzle = createDrizzleStorage({ db: drizzle(pool), table: permissionsKv });
 
+// Drizzle with row-level security: every operation runs through your runner (SET LOCAL tenant).
+declare function currentTenant(): string;
+const db = drizzle(pool);
+const tenantScoped = createDrizzleStorage({
+  db,
+  table: permissionsKv,
+  run: (fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant', ${currentTenant()}, true)`);
+      return fn(tx);
+    }),
+});
+
 // SQLite on bun:sqlite, libSQL / Turso, MongoDB, files.
 const sqlite = createSqliteStorage({ path: "./permissions.db" });
 const libsql = createLibsqlStorage({ url: "file:permissions.db" });
@@ -35,4 +49,4 @@ const mongo = createMongoStorage({ url: process.env.MONGO_URL! });
 const files = createFileStorage({ dir: "./.permissions" });
 
 export const perms = createPermissions({ catalog: permissions, storage: watched });
-void [redis, viaDrizzle, sqlite, libsql, mongo, files];
+void [redis, viaDrizzle, tenantScoped, sqlite, libsql, mongo, files];

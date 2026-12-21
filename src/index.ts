@@ -250,7 +250,7 @@ export type {
 } from "./server/routes.ts";
 export { buildOpenApiDocument } from "./server/openapi.ts";
 export type { OpenApiOptions } from "./server/openapi.ts";
-export type { PermissionsCorsOptions } from "./server/cors.ts";
+export type { PermissionsCorsOptions, PermissionsCsrfOptions } from "./server/cors.ts";
 
 // Panel auth / authorization contracts (providers live at /auth/* and /authorization/*)
 export type { AuthProvider, Principal } from "./auth/contract.ts";

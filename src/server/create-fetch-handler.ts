@@ -1,7 +1,7 @@
 /**
  * The web-standard fetch handler behind every framework adapter, the CLI's `serve` and the
  * standalone app (ADR 0008): the kit's `createPanelHandler` (healthcheck, static UI, SPA fallback,
- * CORS, OpenAPI) around the permissions API router.
+ * CORS, CSRF, OpenAPI) around the permissions API router.
  *
  * Auth plugs in three ways:
  *
@@ -32,7 +32,7 @@ import {
   type PermissionsOptions,
 } from "../engine.ts";
 import type { Definition } from "../policy.ts";
-import type { PermissionsCorsOptions } from "./cors.ts";
+import type { PermissionsCorsOptions, PermissionsCsrfOptions } from "./cors.ts";
 import { buildOpenApiDocument } from "./openapi.ts";
 import { createApiRouter, type ApiContext } from "./routes.ts";
 
@@ -72,6 +72,14 @@ export interface PermissionsPanelOptions<
   uiDir?: string;
   /** Answer CORS preflights and decorate every response. */
   cors?: PermissionsCorsOptions;
+  /**
+   * CSRF check on every mutation (on by default): a cross-site `POST` a browser sends without a
+   * preflight (no or a form / `text/plain` `Content-Type`, no bearer) gets `403 { code: "CSRF" }`
+   * unless it is same-origin or its `Origin` is in `allowedOrigins` or allowed by `cors`. JSON,
+   * `PUT` / `PATCH` / `DELETE`, bearer / API-key and non-browser requests pass. `false` turns it
+   * off (only when something else guards mutations). The kit's `CsrfOptions`.
+   */
+  csrf?: PermissionsCsrfOptions | false;
   /** The rules' `ctx` for the caller's runtime checks (`POST /api/me/check`). */
   checkContext?: (request: Request, subject: SubjectIdentity) => unknown;
   /** The caller's ReBAC subject for `POST /api/me/relation`. Default `user:{principal id}`. */
@@ -110,6 +118,7 @@ const PANEL_KEYS = new Set([
   "logoUrl",
   "uiDir",
   "cors",
+  "csrf",
   "checkContext",
   "relationSubject",
 ]);
@@ -185,6 +194,7 @@ export function createFetchHandler<
     globalName: "__PERMISSIONS_CONFIG__",
     uiDir,
     ...(options.cors ? { cors: options.cors } : {}),
+    ...(options.csrf !== undefined ? { csrf: options.csrf } : {}),
     api: router.handle,
     openapi,
   });

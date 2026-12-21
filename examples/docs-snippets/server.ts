@@ -28,3 +28,15 @@ export const ops = createFetchHandler({
 export const local = createFetchHandler({ permissions: perms });
 
 panel.openapi(); // the OpenAPI 3.1 document (also GET /permissions/api/openapi.json)
+
+// CSRF: on by default. Trust an origin that embeds the panel, or let `cors` trust it.
+export const embedded = createFetchHandler({
+  permissions: perms,
+  basePath: "/permissions",
+  csrf: { allowedOrigins: ["https://app.example.com"] }, // or (origin) => boolean
+});
+export const crossOrigin = createFetchHandler({
+  permissions: perms,
+  basePath: "/permissions",
+  cors: { origin: ["https://app.example.com"], credentials: true }, // also trusted by the check
+});
